@@ -72,6 +72,16 @@ input[type="date"][data-vacia]:not(:focus) {
 .rojo { background: #fbeceb; color: #c1423c; }
 .azul { background: #e7f1f8; color: #2f7fb5; }
 .gris { background: #eef2f1; color: #54635e; }
+/* inventarios nuevos: Higiene, Limpieza, Ropería */
+.celeste { background: #e3f5f7; color: #1d8291; }
+.amarillo { background: #fbf4d9; color: #8f6f06; }
+.rosa { background: #fbe9f1; color: #b0437a; }
+.texto-celeste { color: #1d8291; }
+.texto-amarillo { color: #8f6f06; }
+.texto-rosa { color: #b0437a; }
+.barra-celeste { background: #2fa4b5; }
+.barra-amarillo { background: #d4a514; }
+.barra-rosa { background: #d0679b; }
 
 @keyframes aparecer {
   from { opacity: 0; transform: translateY(14px); }

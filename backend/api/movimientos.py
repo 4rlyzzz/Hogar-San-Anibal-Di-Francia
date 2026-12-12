@@ -22,7 +22,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import merch
+from . import categorias, merch
 from .authentication import IsAdminRole
 from .couchdb_service import (
     actualizar_con_reintento,
@@ -194,7 +194,7 @@ def _fecha_vence(valor):
 def _categoria(producto):
     if merch.es_merch(producto):
         return merch.NOMBRE_CATEGORIA
-    return 'Salud' if str(producto.get('categoria', '')).lower() in ('salud', 'medicinas', 'higiene') else 'Alimentos'
+    return categorias.nombre(producto)
 
 
 def _merch(funcion, *args):

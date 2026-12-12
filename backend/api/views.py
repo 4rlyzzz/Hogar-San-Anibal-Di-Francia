@@ -23,7 +23,7 @@ from .couchdb_service import (
     slug,
 )
 from .authentication import IsAdminRole
-from . import merch
+from . import categorias, merch
 
 # Hash de relleno: se usa cuando el usuario no existe para que la respuesta
 # tarde lo mismo y no se pueda averiguar qué usuarios existen por el tiempo.
@@ -136,12 +136,8 @@ def _nombre_donador(nombre):
 
 
 def grupo_categoria(categoria):
-    categoria = str(categoria or '').lower()
-    if categoria in ('salud', 'medicinas', 'higiene'):
-        return 'salud'
-    if categoria == merch.CATEGORIA:
-        return merch.CATEGORIA
-    return 'alimentos'
+    """El inventario de la base: alimentos, salud, higiene, limpieza, roperia o merchandising (categorias.py)."""
+    return categorias.grupo(categoria)
 
 
 class CustomLoginView(APIView):
@@ -286,6 +282,20 @@ class InventarioListCreateView(APIView):
             'medida': datos.get('medida', None),
             'unidos': datos.get('unidos', [])
         }
+
+        if categoria == 'roperia':
+            # la prenda y su talla; el nombre sale de ellas ("Polo talla M"), asi Tallas las encuentra
+            try:
+                prenda = categorias.prenda_desde(datos)
+            except ValueError as e:
+                return Response({'error': str(e)}, status=400)
+            if prenda['prenda'] == 'otro' and not prenda['detalle']:
+                return Response({'error': 'Escribe qué prenda es (ej. Casaca)'}, status=400)
+            base = prenda['detalle'] if prenda['prenda'] == 'otro' else categorias.PRENDAS[prenda['prenda']]
+            extra = '' if prenda['prenda'] == 'otro' else f" {prenda['detalle']}"
+            doc_data.update(prenda, nombre=f"{base} talla {prenda['talla']}{extra}".strip()[:60],
+                            unidad='pares' if prenda['prenda'] == 'calzado' else 'unidades',
+                            envase=None, contenido=None, medida=None)
 
         if not doc_data['nombre']:
             return Response({'error': 'El nombre del producto es obligatorio'}, status=400)
@@ -716,3 +726,96 @@ class CambiarUsuarioView(APIView):
             return Response(data, status=status_code)
         cache.delete(f"couch_user:{doc['_id']}")
         return Response({'ok': True, 'usuario': nuevo}, status=200)
+
+
+# ---------- Ropería > Tallas: la talla de cada residente ----------
+# Con esto la app calcula que prendas faltan o sobran (y que pedir en donaciones).
+# Los nombres los ingresa el hogar desde la app: nunca van en el codigo.
+LARGO_TALLA = categorias.LARGO_TALLA
+
+
+def _residente_desde(datos):
+    """Campos validados de un residente. Lanza DatoInvalido con el mensaje para la pantalla."""
+    def talla(campo):
+        return categorias.texto(datos.get(campo), LARGO_TALLA).upper()
+
+    doc = {
+        'nombre': nombre_propio(categorias.texto(datos.get('nombre'), 60)),
+        'casa': nombre_propio(categorias.texto(datos.get('casa'), 30)),
+        'polo': talla('polo'),
+        'pantalon': talla('pantalon'),
+        # vacio = no usa (o no requiere) esa prenda
+        'calzado': talla('calzado'),
+        'nota': categorias.texto(datos.get('nota'), 100),
+    }
+    if not doc['nombre']:
+        raise DatoInvalido('Falta el nombre')
+    if not doc['casa']:
+        raise DatoInvalido('Falta el grupo')
+    return doc
+
+
+def _residente_repetido(nombre, casa, excepto=None):
+    """El que ya tiene ese nombre en esa casa (en casas distintas puede repetirse: dos Gabriel). False si fallo."""
+    existentes, status_code = get_documents_by_type('residente')
+    if status_code == 404:
+        return None
+    if status_code != 200:
+        return False
+    clave = (slug(nombre), slug(casa))
+    return next((d for d in existentes if d['_id'] != excepto and (slug(d.get('nombre')), slug(d.get('casa'))) == clave), None)
+
+
+class ResidentesListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        data, status_code = get_documents_by_type('residente')
+        # base todavia sin preparar: lista vacia (la app sigue funcionando)
+        if status_code == 404:
+            return Response([], status=200)
+        return Response(data, status=status_code)
+
+    def post(self, request):
+        try:
+            doc = _residente_desde(request.data)
+        except DatoInvalido as e:
+            return Response({'error': str(e)}, status=400)
+        repetido = _residente_repetido(doc['nombre'], doc['casa'])
+        if repetido is False:
+            return Response({'error': 'Error al consultar la base de datos'}, status=503)
+        if repetido:
+            return Response({'error': f"{doc['nombre']} ya está en {doc['casa']}"}, status=409)
+        doc.update(tipo='residente', creadoPor=getattr(request.user, 'nombre', ''), creado=_ahora())
+        data, status_code = create_document(doc, f"residente:{slug(doc['casa'])}:{slug(doc['nombre'])}")
+        if status_code == 404:
+            return Response({'error': 'Falta preparar la base de datos: corre "python manage.py setup_couch"'}, status=503)
+        if status_code == 409:
+            return Response({'error': f"{doc['nombre']} ya está en {doc['casa']} (otra persona lo acaba de agregar)"}, status=409)
+        return Response(data, status=status_code)
+
+
+class ResidenteDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request, doc_id):
+        try:
+            cambios = _residente_desde(request.data)
+        except DatoInvalido as e:
+            return Response({'error': str(e)}, status=400)
+        repetido = _residente_repetido(cambios['nombre'], cambios['casa'], excepto=doc_id)
+        if repetido is False:
+            return Response({'error': 'Error al consultar la base de datos'}, status=503)
+        if repetido:
+            return Response({'error': f"{cambios['nombre']} ya está en {cambios['casa']}"}, status=409)
+        data, status_code = actualizar_con_reintento(doc_id, 'residente', lambda doc: cambios)
+        return Response(data, status=status_code)
+
+    def delete(self, request, doc_id):
+        if getattr(request.user, 'rol', None) != 'Administrador':
+            return Response({'error': 'Solo administradores pueden quitar a alguien de Tallas'}, status=403)
+        rev = request.query_params.get('_rev') or request.data.get('_rev')
+        if not rev:
+            return Response({'error': "Se requiere '_rev' para eliminar"}, status=400)
+        data, status_code = delete_document(doc_id, rev, 'residente')
+        return Response(data, status=status_code)

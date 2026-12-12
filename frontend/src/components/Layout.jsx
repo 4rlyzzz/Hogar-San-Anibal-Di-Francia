@@ -5,7 +5,7 @@ import { usuario } from '../data/datos.js';
 import { largos } from '../validacion.js';
 import {
   IconoBuscar, IconoCampana, IconoInicio, IconoAlimentos, IconoSalud, IconoHistorial, IconoDonadores, IconoFijar, IconoSalir, IconoUsuarios, IconoMicrofono,
-  IconoMerch, IconoProveedores, IconoCompradores,
+  IconoMerch, IconoProveedores, IconoCompradores, IconoHigiene, IconoLimpieza, IconoRoperia,
 } from '../assets/iconos.jsx';
 import { irA, buscar, fijarMenu, agregar, empezarDictado, abrirModal, verActividad, abrirClave, abrirMiUsuario, miUsuario, salir, cambiar } from '../acciones.js';
 import { calcularAlertas } from '../logica/alertas.js';
@@ -16,21 +16,26 @@ import { Inventario } from '../pages/Inventario.jsx';
 import { Historial } from '../pages/Historial.jsx';
 import { Donadores } from '../pages/Donadores.jsx';
 import { Merchandising } from '../pages/Merchandising.jsx';
+import { Roperia } from '../pages/Roperia.jsx';
 import { Personas } from '../pages/Personas.jsx';
 import { Usuarios } from '../pages/Usuarios.jsx';
 
 // etiqueta: nombre que se muestra si es distinto de la clave
 // grupo: titulo que se muestra encima en el menu lateral
 // soloAdmin: solo aparece si entro un administrador
+// corto: el nombre bajo el icono en la barra de abajo del celular (si el completo no entra)
 const secciones = [
   { nombre: 'Inicio', Icono: IconoInicio, grupo: 'GENERAL' },
   { nombre: 'Alimentos', Icono: IconoAlimentos, grupo: 'INVENTARIO' },
-  { nombre: 'Salud', etiqueta: 'Salud e higiene', Icono: IconoSalud, grupo: 'INVENTARIO' },
-  { nombre: 'Merchandising', Icono: IconoMerch, grupo: 'INVENTARIO' },
+  { nombre: 'Salud', Icono: IconoSalud, grupo: 'INVENTARIO' },
+  { nombre: 'Higiene', Icono: IconoHigiene, grupo: 'INVENTARIO' },
+  { nombre: 'Limpieza', Icono: IconoLimpieza, grupo: 'INVENTARIO' },
+  { nombre: 'Ropería', Icono: IconoRoperia, grupo: 'INVENTARIO' },
+  { nombre: 'Merchandising', corto: 'Merch', Icono: IconoMerch, grupo: 'INVENTARIO' },
   { nombre: 'Historial', Icono: IconoHistorial, grupo: 'REGISTROS' },
   { nombre: 'Donadores', Icono: IconoDonadores, grupo: 'REGISTROS' },
-  { nombre: 'Proveedores', Icono: IconoProveedores, grupo: 'REGISTROS' },
-  { nombre: 'Compradores', Icono: IconoCompradores, grupo: 'REGISTROS' },
+  { nombre: 'Proveedores', corto: 'Proveedor', Icono: IconoProveedores, grupo: 'REGISTROS' },
+  { nombre: 'Compradores', corto: 'Comprador', Icono: IconoCompradores, grupo: 'REGISTROS' },
   { nombre: 'Usuarios', Icono: IconoUsuarios, grupo: 'ADMINISTRACIÓN', soloAdmin: true },
 ];
 
@@ -38,6 +43,9 @@ const paginas = {
   Inicio: () => <Inicio />,
   Alimentos: () => <Inventario key="Alimentos" categoria="Alimentos" />,
   Salud: () => <Inventario key="Salud" categoria="Salud" />,
+  Higiene: () => <Inventario key="Higiene" categoria="Higiene" />,
+  Limpieza: () => <Inventario key="Limpieza" categoria="Limpieza" />,
+  'Ropería': () => <Roperia />,
   Merchandising: () => <Merchandising />,
   Historial: () => <Historial />,
   Donadores: () => <Donadores />,
@@ -149,6 +157,7 @@ function MenuMovil({ seccion }) {
         {secciones.map(s => (
           <button key={s.nombre} ref={s.nombre === seccion ? activo : null} className={s.nombre === seccion ? 'activo' : ''} data-accion="seccion" data-seccion={s.nombre} aria-label={s.etiqueta || s.nombre} onClick={() => irA(s.nombre)}>
             <s.Icono />
+            <span className="menu-movil-texto" aria-hidden="true">{s.corto ?? s.nombre}</span>
           </button>
         ))}
       </div>

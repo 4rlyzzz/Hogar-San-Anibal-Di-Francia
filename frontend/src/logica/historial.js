@@ -1,4 +1,4 @@
-import { fechaDe, ninosDe, textoPara, mediosPago } from './comunes.js';
+import { fechaDe, ninosDe, textoPara, mediosPago, inventarios } from './comunes.js';
 import { tipoDeMovimiento, tiposMerch } from './merch.js';
 
 export function filtrosHistorialVacios() {
@@ -13,7 +13,7 @@ export function filtrosHistorialVacios() {
 export function filtrarHistorial(estado) {
   const f = estado.historialFiltros;
   // incluye los nombres de productos unidos
-  const producto = [...estado.alimentos, ...estado.salud, ...(estado.merch ?? [])].find(p => p.nombre === f.producto);
+  const producto = inventarios.flatMap(i => estado[i.lista] ?? []).find(p => p.nombre === f.producto);
   const nombresProducto = [f.producto, ...(producto?.unidos || [])];
   const texto = estado.busqueda.toLowerCase();
   const desde = f.desde ? new Date(f.desde + 'T00:00:00') : null;

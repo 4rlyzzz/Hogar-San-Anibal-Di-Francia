@@ -164,7 +164,7 @@ npm install
 
 Revisa también si `backend/.env.example` o `frontend/.env.example` tienen variables nuevas y agrégalas a tu `.env` (así apareció `SECRET_KEY`).
 
-Si el cambio agregó bases nuevas en CouchDB (así llegaron `casa_proveedores` y `casa_compradores` con Merchandising), prepáralas una vez. En **backend**, con `COUCHDB_ADMIN_USER` y `COUCHDB_ADMIN_PASSWORD` en tu `.env`:
+Si el cambio agregó bases nuevas en CouchDB (así llegaron `casa_proveedores` y `casa_compradores` con Merchandising, y `casa_residentes` con las tallas de Ropería), prepáralas una vez. En **backend**, con `COUCHDB_ADMIN_USER` y `COUCHDB_ADMIN_PASSWORD` en tu `.env`:
 
 ```powershell
 python manage.py setup_couch

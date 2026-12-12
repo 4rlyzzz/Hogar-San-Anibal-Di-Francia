@@ -28,6 +28,8 @@ DBS = {
     'movimiento': os.getenv('COUCHDB_DB_MOVIMIENTOS', 'casa_movimientos'),
     'proveedor':  os.getenv('COUCHDB_DB_PROVEEDORES', 'casa_proveedores'),
     'comprador':  os.getenv('COUCHDB_DB_COMPRADORES', 'casa_compradores'),
+    # roperia: la talla de cada residente (pestaña Tallas)
+    'residente':  os.getenv('COUCHDB_DB_RESIDENTES', 'casa_residentes'),
 }
 TIPOS_VALIDOS = set(DBS)
 

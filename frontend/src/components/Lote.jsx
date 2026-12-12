@@ -8,8 +8,9 @@ import { IconoCodigo, IconoMicrofono, IconoEditar, IconoBorrar, IconoIngreso, Ic
 import {
   abrirBusqueda, abrirCodigo, abrirVozLote, tipoElegido, abrirLista, agregarManual, agregarCodigo, agregarDictado, abrirItem, quitarItem, guardarItem, revisarLote, confirmarLote,
   descartarLote, problemasItem, productoDeItem, nombreItem, donadorDeItem, todosLosProductos, claveProducto, productoPorClave,
-  opcionesActividad, opcionesNinos, abrirProducto, intentar, baseDe, categorias, personaDeItem, prepararDictado,
+  opcionesActividad, abrirProducto, intentar, baseDe, categorias, personaDeItem, prepararDictado,
   tipoDeItem, esIngresoItem, ingresosDe, salidasDe, listaMezclada,
+  llevaPara, opcionesPara, llevaVence,
 } from '../acciones.js';
 import { nombreCategoria, colorCategoria, textoPara, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
 import { CATEGORIA as MERCH, esMerch, textoMerch, textoTipo, soles, nombreMedio, totalVenta, llevaProveedor } from '../logica/merch.js';
@@ -37,12 +38,15 @@ function CabeceraLote({ titulo, subtitulo, onVolver, tipo }) {
 }
 
 // 'Lata x 400 g' o 'Suelto, en kg': para no confundir tamaños del mismo producto
-const presentacion = item => (item.tipoMerch ? textoMerch(item) || textoTipo(item) : textoPresentacion(item) || `Suelto, en ${item.unidad}`);
+const presentacion = item => {
+  if (item.tipoMerch) return textoMerch(item) || textoTipo(item);
+  return textoPresentacion(item) || `Suelto, en ${item.unidad}`;
+};
 
 // ---------- pestañas por inventario ----------
 // la lista de productos mezclaba alimentos, salud y merch: se separa por pestañas
 // encontrados: lo que coincide con lo escrito (el numero de cada pestaña es de eso)
-const nombresPestana = { Todos: 'Todos', Alimentos: 'Alimentos', Salud: 'Salud', [MERCH]: 'Merch' };
+const nombresPestana = { Todos: 'Todos', Alimentos: 'Alimentos', Salud: 'Salud', Higiene: 'Higiene', Limpieza: 'Limpieza', 'Ropería': 'Ropería', [MERCH]: 'Merch' };
 
 function PestanasCategoria({ valor, onCambiar, encontrados }) {
   return (
@@ -781,7 +785,7 @@ function ConfirmarLote({ modal, onVolver }) {
     : [[tipo, null, filas]];
 
   const detalle = (x, merch, esIngreso) => [
-    esIngreso && (!merch || x.vence) ? (x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha') : '',
+    esIngreso && x.vence !== undefined && (!merch || x.vence) ? (x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha') : '',
     merch ? textoMerchFila(x, tipoDeItem(x)) : esIngreso ? textoDonador(x) : '',
     x.para.length ? `Para ${textoPara(x)}` : '',
     x.observaciones,
@@ -1019,7 +1023,7 @@ export function ModalLoteItem({ modal }) {
               <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" defaultValue={x.cantidad ?? ''} autoFocus={Boolean(elegido)} onAviso={f.setError} onInput={e => setCantidad(e.target.value)} />
               {elegido && !esIngreso && <small>Se pueden usar {disponible(elegido.item)}</small>}
             </div>
-            {esIngreso && !merch && <CampoVencimiento inicial={x.vence} />}
+            {esIngreso && !merch && llevaVence(elegido?.categoria) && <CampoVencimiento inicial={x.vence} />}
             {esIngreso && merch && <CampoVenceMerch key={clave} item={elegido.item} inicial={x.vence} />}
           </div>
 
@@ -1030,7 +1034,7 @@ export function ModalLoteItem({ modal }) {
               <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={donadorInicial(x, actividades)} />
             </>
           )}
-          {!esIngreso && elegido?.categoria === 'Salud' && <CampoPara ninos={opcionesNinos()} inicial={x.para} />}
+          {!esIngreso && llevaPara(elegido?.categoria) && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={x.para} textos={elegido.categoria === 'Ropería' ? 'roperia' : 'salud'} />}
           <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={x.observaciones} />
 
           <MensajeError texto={f.error} />

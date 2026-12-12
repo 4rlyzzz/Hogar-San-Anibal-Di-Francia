@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useEstado } from '../estado.js';
-import { IconoAlimentos, IconoSalud, IconoMerch, IconoReloj, IconoCaja } from '../assets/iconos.jsx';
+import { IconoAlimentos, IconoSalud, IconoMerch, IconoReloj, IconoCaja, IconoHigiene, IconoLimpieza, IconoRoperia } from '../assets/iconos.jsx';
+import { necesidades } from '../logica/roperia.js';
 import { esMerch, soles } from '../logica/merch.js';
 import { irA, verProducto, cambiar } from '../acciones.js';
-import { nombreCategoria, colorCategoria, colorVencimiento, textoCambio, diasParaVencer, porVencer, bajoMinimo, fechaDe, meses } from '../logica/comunes.js';
+import { nombreCategoria, colorCategoria, colorVencimiento, textoCambio, diasParaVencer, porVencer, bajoMinimo, fechaDe, meses, inventarios, inventarioDe } from '../logica/comunes.js';
 import { calcularAlertas, ordenarAlertas, coloresPrioridad, itemSobrestock } from '../logica/alertas.js';
 import { Encabezado, TituloSeccion, TituloOrden, Recuadro, clasesMovimiento } from '../components/Comunes.jsx';
 import { AlertaSobrestock } from '../components/AlertaSobrestock.jsx';
@@ -22,12 +23,23 @@ function ventasDelMes(historial) {
     .reduce((suma, f) => suma + Number(f.total), 0);
 }
 
+// Ropería: cuantas prendas faltan segun las tallas (o, sin tallas, cuantas estan bajo el minimo)
+function detalleRoperia(estado) {
+  if (estado.residentes.length === 0) return `${estado.roperia.filter(bajoMinimo).length} bajo mínimo`;
+  const faltan = necesidades(estado.residentes, estado.roperia).flatMap(g => g.filas).reduce((n, f) => n + Math.max(0, -f.diferencia), 0);
+  return faltan ? `Faltan ${faltan}` : 'No falta nada';
+}
+
 function Recuadros({ estado }) {
-  const todos = [...estado.alimentos, ...estado.salud, ...estado.merch];
+  const todos = inventarios.flatMap(i => estado[i.lista]);
+  const bajos = lista => `${lista.filter(bajoMinimo).length} bajo mínimo`;
   return (
     <div className="panel-recuadros">
       <Recuadro color="verde" Icono={IconoAlimentos} numero={estado.alimentos.length} titulo="Alimentos" detalle={`${estado.alimentos.filter(porVencer).length} por vencer`} />
-      <Recuadro color="azul" Icono={IconoSalud} numero={estado.salud.length} titulo={<>Salud<span className="texto-largo"> e higiene</span></>} detalle={`${estado.salud.filter(bajoMinimo).length} bajo mínimo`} />
+      <Recuadro color="azul" Icono={IconoSalud} numero={estado.salud.length} titulo="Salud" detalle={bajos(estado.salud)} />
+      <Recuadro color="celeste" Icono={IconoHigiene} numero={estado.higiene.length} titulo="Higiene" detalle={bajos(estado.higiene)} />
+      <Recuadro color="amarillo" Icono={IconoLimpieza} numero={estado.limpieza.length} titulo="Limpieza" detalle={bajos(estado.limpieza)} />
+      <Recuadro color="rosa" Icono={IconoRoperia} numero={estado.roperia.length} titulo="Ropería" detalle={detalleRoperia(estado)} unidad={['prenda', 'prendas']} />
       <Recuadro color="morado" Icono={IconoMerch} numero={estado.merch.length} titulo={<>Merch<span className="texto-largo">andising</span></>} detalle={<>{soles(ventasDelMes(estado.historial))}<span className="texto-largo"> este mes</span><span className="texto-corto"> / mes</span></>} />
       <Recuadro color="naranja" Icono={IconoReloj} numero={todos.filter(porVencer).length} titulo={<>Por vencer<span className="texto-largo"> / vencidos</span></>} detalle="≤ 15 días" />
       <Recuadro color="rojo" Icono={IconoCaja} numero={todos.filter(bajoMinimo).length} titulo={<>Bajo stock<span className="texto-largo"> mínimo</span></>} detalle={`de ${todos.length}`} />
@@ -126,8 +138,9 @@ function Lienzo({ tope, columnas, ancho, nombres, alFinal = false, children }) {
 
 // barras de stock, del mas bajo al mas alto
 function GraficoStock({ estado, categoria }) {
-  const lista = [...({ Salud: estado.salud, Merchandising: estado.merch }[categoria] ?? estado.alimentos)].sort((a, b) => a.cantidad / a.minimo - b.cantidad / b.minimo);
-  const color = { Salud: 'barra-azul', Merchandising: 'barra-morado' }[categoria] ?? 'barra-verde';
+  const { lista: clave, color: tono } = inventarioDe(categoria) ?? inventarioDe('Alimentos');
+  const lista = [...estado[clave]].sort((a, b) => a.cantidad / a.minimo - b.cantidad / b.minimo);
+  const color = `barra-${tono}`;
   const tope = topeEje(Math.max(...lista.map(i => Math.max(i.cantidad, i.minimo))));
   const alto = n => Math.min(100, n / tope * 100);
 
@@ -238,7 +251,7 @@ function Grafico({ estado }) {
       <div className="grafico-cabecera">
         <Selector campo="vista" opciones={['Movimientos', 'Stock']} actual={vista} clase="pestanas-grafico" />
         {esStock
-          ? <Selector campo="categoria" opciones={['Alimentos', 'Salud', 'Merchandising']} actual={categoria} clase="selector-stock" />
+          ? <Selector campo="categoria" opciones={inventarios.map(i => i.categoria)} actual={categoria} clase="selector-stock" />
           : <Selector campo="periodo" opciones={['Día', 'Semana', 'Mes']} actual={periodo} />}
       </div>
       {esStock ? <GraficoStock estado={estado} categoria={categoria} /> : <GraficoMovimientos estado={estado} periodo={periodo} />}
@@ -252,11 +265,7 @@ function PanelSobrestock({ estado }) {
   if (item) return <AlertaSobrestock item={item} />;
 
   // sin riesgo: lo proximo en vencer
-  const proximos = [
-    ...estado.alimentos.map(item => ({ item, categoria: 'Alimentos' })),
-    ...estado.salud.map(item => ({ item, categoria: 'Salud' })),
-    ...estado.merch.map(item => ({ item, categoria: 'Merchandising' })),
-  ]
+  const proximos = inventarios.flatMap(({ categoria, lista }) => estado[lista].map(item => ({ item, categoria })))
     .filter(p => (diasParaVencer(p.item) ?? -1) >= 0)
     .sort((a, b) => diasParaVencer(a.item) - diasParaVencer(b.item))
     .slice(0, 5);
@@ -331,7 +340,7 @@ function OtrasAlertas({ estado }) {
   return (
     <div className="tabla">
       <div className="tabla-header">
-        <TituloSeccion codigo="AV" color="rojo" titulo="Otras alertas" detalle={`${filas.length} de alimentos, salud e higiene y merchandising`} />
+        <TituloSeccion codigo="AV" color="rojo" titulo="Otras alertas" detalle={`${filas.length} de todos los inventarios`} />
       </div>
 
       <div className="alerta-fila fila-titulos">

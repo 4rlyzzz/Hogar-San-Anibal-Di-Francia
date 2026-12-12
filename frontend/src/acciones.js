@@ -20,6 +20,10 @@ import {
   guardarProveedorAPI,
   getCompradoresAPI,
   guardarCompradorAPI,
+  getResidentesAPI,
+  crearResidenteAPI,
+  editarResidenteAPI,
+  borrarResidenteAPI,
 } from './servicios/api.js';
 // los formularios mandan sus valores como objeto { campo: texto }; si algo no pasa la validacion se lanza Invalido
 import { estado, refrescar } from './estado.js';
@@ -28,7 +32,9 @@ import { reglas, cantidadDe, cantidadMaxima, numero as reglaNumero, limpiarTexto
 import {
   iniciales, nombreCategoria, motivoCorreccion, motivosAjuste, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
   pluralizar, envaseSingular, mismoId, redondear, ninosDe, textoPresentacion, formatoNombre, momento,
+  inventarios, inventarioDe, categoriaDeBase,
 } from './logica/comunes.js';
+import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas } from './logica/roperia.js';
 import { planDescuento, disponible, cantidadVencida } from './logica/lotes.js';
 import { inventarioVacio } from './logica/inventario.js';
 import { filtrarHistorial, filtrosHistorialVacios } from './logica/historial.js';
@@ -51,6 +57,17 @@ export const medidasSueltoSalud = ['unidades', 'tabletas', 'cápsulas', 'ml', 'g
 // medidas del contenido ("caja de 10 tabletas", "frasco de 120 ml", "sobre de 500 mg")
 export const medidasAlimentos = ['kg', 'g', 'L', 'ml', 'unidades'];
 export const medidasSalud = ['unidades', 'tabletas', 'cápsulas', 'mg', 'g', 'ml', 'L'];
+// Higiene (pañales, shampoo, papel higienico) y Limpieza (lejia, bolsas de basura, detergente)
+export const envasesHigiene = ['paquetes', 'cajas', 'frascos', 'botellas', 'tubos', 'bolsas', 'sobres'];
+export const envasesLimpieza = ['botellas', 'galones', 'bolsas', 'paquetes', 'cajas', 'potes', 'frascos'];
+
+// lo que se puede elegir al crear un producto de cada inventario (Ropería va por prenda y talla)
+export function presentacionesDe(categoria) {
+  if (categoria === 'Salud') return { envases: envasesSalud, medidas: medidasSalud, sueltos: medidasSueltoSalud };
+  if (categoria === 'Higiene') return { envases: envasesHigiene, medidas: ['unidades', 'ml', 'L', 'g'], sueltos: ['unidades', 'ml', 'g'] };
+  if (categoria === 'Limpieza') return { envases: envasesLimpieza, medidas: ['L', 'ml', 'kg', 'g', 'unidades'], sueltos: ['unidades', 'L', 'kg'] };
+  return { envases: envasesAlimentos, medidas: medidasAlimentos, sueltos: medidasSuelto };
+}
 // lo que se cuenta de a uno: no lleva decimales
 export const medidaEntera = medida => ['unidades', 'tabletas', 'cápsulas'].includes(medida);
 
@@ -166,7 +183,9 @@ function docProducto(item, categoria) {
   }
   return {
     nombre: item.nombre,
-    categoria: categoria.toLowerCase() === 'salud' ? 'salud' : 'alimentos',
+    categoria: inventarioDe(categoria)?.base ?? 'alimentos',
+    // ropería: el servidor arma el nombre con la prenda y la talla ("Polo talla M")
+    ...(item.prenda ? { prenda: item.prenda, talla: item.talla, detalle: item.detalle || '' } : {}),
     unidad: item.unidad,
     stock_minimo: item.minimo || 0,
     codigo: item.codigo || '',
@@ -213,7 +232,7 @@ function movimientoDesdeDoc(doc) {
     ...doc,
     id: doc._id || doc.id,
     movimiento: rawMov.charAt(0).toUpperCase() + rawMov.slice(1).toLowerCase(),
-    categoria: { salud: 'Salud', merchandising: MERCH }[rawCat.toLowerCase()] ?? 'Alimentos',
+    categoria: categoriaDeBase(rawCat),
     insumo: doc.insumo || doc.nombre || 'Sin insumo',
     cantidad: Number(doc.cantidad) || 0,
     saldo: Number(doc.saldo) || 0,
@@ -492,7 +511,7 @@ export function salir() {
   guardarSesion(null); // Elimina usuario guardado
   Object.assign(usuario, { id: null, nombre: '', iniciales: '', rol: '' });
   // no deja los datos del anterior a la vista del siguiente
-  Object.assign(estado, { alimentos: [], salud: [], merch: [], historial: [], donadores: [], proveedores: [], compradores: [], cuentas: [], lote: null });
+  Object.assign(estado, { ...Object.fromEntries(inventarios.map(i => [i.lista, []])), residentes: [], historial: [], donadores: [], proveedores: [], compradores: [], cuentas: [], lote: null });
   estado.modal = null;
   estado.menuUsuario = false;
   refrescar();
@@ -633,11 +652,11 @@ export function cerrarFiltros() {
 
 // ---------- listas ----------
 export function listaDe(categoria) {
-  if (esMerch(categoria)) return estado.merch;
-  return categoria === 'Salud' ? estado.salud : estado.alimentos;
+  return estado[inventarioDe(categoria)?.lista ?? 'alimentos'];
 }
 
-export const categorias = ['Alimentos', 'Salud', MERCH];
+// Alimentos, Salud, Higiene, Limpieza, Ropería y Merchandising (logica/comunes.js)
+export const categorias = inventarios.map(i => i.categoria);
 
 function productoPorId(categoria, id) {
   return listaDe(categoria).find(i => mismoId(i.id, id));
@@ -650,6 +669,19 @@ export function opcionesActividad() {
 }
 
 // niños de la lista y los agregados
+// en que salidas se pregunta para quien: Salud (la medicina de cada uno) y Ropería (opcional: la prenda que se le dio)
+// Higiene y Limpieza no: son de uso de toda la casa
+export const llevaPara = categoria => categoria === 'Salud' || categoria === 'Ropería';
+
+// la ropa no vence: en Ropería no se pide la fecha de vencimiento
+export const llevaVence = categoria => categoria !== 'Ropería';
+
+// Ropería: los nombres de la pestaña Tallas; Salud: los de siempre
+export function opcionesPara(categoria) {
+  if (categoria !== 'Ropería') return opcionesNinos();
+  return [...new Set(estado.residentes.map(r => r.nombre))].sort((a, b) => a.localeCompare(b));
+}
+
 export function opcionesNinos() {
   const agregados = estado.historial.flatMap(ninosDe).filter(n => !ninos.includes(n));
   return [...ninos, ...[...new Set(agregados)].sort((a, b) => a.localeCompare(b))];
@@ -662,9 +694,9 @@ export function productosParecidos(nombre) {
 
 // ---------- campos que se repiten ----------
 // para quienes es la salida ([] = uso general)
-function leerPara(v) {
+function leerPara(v, categoria = 'Salud') {
   const elegidos = [].concat(v.para ?? []).filter(n => n !== '');
-  const lista = opcionesNinos();
+  const lista = opcionesPara(categoria);
   if (elegidos.some(n => n !== 'otro' && !permitido(n, lista))) falla('Elige para quién es de la lista.', 'para');
 
   const nombres = elegidos.filter(n => n !== 'otro');
@@ -986,8 +1018,8 @@ export function revisarMovimiento(modal, v) {
   }
 
   // vencimiento del lote nuevo
-  const vence = tipo === 'Ingreso' ? leerVencimiento(v) : null;
-  const para = categoria === 'Salud' && tipo === 'Salida' ? leerPara(v) : [];
+  const vence = tipo === 'Ingreso' && llevaVence(categoria) ? leerVencimiento(v) : null;
+  const para = llevaPara(categoria) && tipo === 'Salida' ? leerPara(v, categoria) : [];
 
   let donador = { nombre: '', nuevo: null };
   let actividad = '';
@@ -1048,8 +1080,8 @@ function leerCodigoBarras(v, campo, { opcional = false, delProducto = null } = {
 // { unidad, envase, contenido, medida }
 function leerPresentacion(v, categoria) {
   const envase = v.envase ?? '';
-  const esSalud = categoria === 'Salud';
-  const envasesPermitidos = [...(esSalud ? envasesSalud : envasesAlimentos), 'otro', ...(esSalud ? medidasSueltoSalud : medidasSuelto).map(m => 'suelto:' + m)];
+  const { envases, medidas, sueltos } = presentacionesDe(categoria);
+  const envasesPermitidos = [...envases, 'otro', ...sueltos.map(m => 'suelto:' + m)];
   if (!permitido(envase, envasesPermitidos)) falla('Elige en qué viene el producto.', 'envase');
   // suelto: se cuenta en la medida
   if (envase.startsWith('suelto:')) return { unidad: envase.slice(7), envase: null, contenido: null, medida: null };
@@ -1058,7 +1090,7 @@ function leerPresentacion(v, categoria) {
   const unidad = envase === 'otro' ? pluralizar(singular) : envase;
 
   const medida = v.medida ?? '';
-  if (!permitido(medida, esSalud ? medidasSalud : medidasAlimentos)) falla('Elige la medida de la lista.', 'medida');
+  if (!permitido(medida, medidas)) falla('Elige la medida de la lista.', 'medida');
   // unidades, tabletas y capsulas van enteras; las demas medidas, 2 decimales
   const reglaContenido = reglaNumero({
     min: 0, max: 10000, decimales: medidaEntera(medida) ? 0 : 2, minimoExcluido: true,
@@ -1159,6 +1191,7 @@ export function guardarProducto(modal, v) {
   const lote = estado.lote;
   if (!creaProductos(modal.itemId) || !permitido(categoria, categorias)) return;
   if (esMerch(categoria)) return guardarProductoMerch(modal, v);
+  if (categoria === 'Ropería') return guardarPrenda(modal, v);
 
   const escrito = leer(v, 'nombre', reglas.nombreProducto);
   const { unidad, envase, contenido, medida } = leerPresentacion(v, categoria);
@@ -1193,6 +1226,92 @@ export function guardarProducto(modal, v) {
   }
   Object.assign(x, { categoria, productoId: null, productoNuevo, dudas: [], avisos: {} });
   abrirItem(x.id, { nuevo: !modal.itemId });
+}
+
+// ---------- Ropería ----------
+// una prenda nueva: su nombre sale de la prenda y la talla ("Polo talla M"), asi Tallas la encuentra
+function guardarPrenda(modal, v) {
+  const lote = estado.lote;
+  const prenda = v.prenda ?? '';
+  if (!permitido(prenda, prendas.map(([p]) => p))) falla('Elige qué prenda es.', 'prenda');
+  const detalle = prenda === 'otro' ? leer(v, 'detalle', reglas.prendaOtra) : leer(v, 'detalle', reglas.detallePrenda);
+  const talla = tallaNormal(leer(v, 'talla', reglas.talla));
+  const nombre = nombrePrenda({ prenda, talla, detalle });
+  if (!reglas.nombreProducto(nombre).ok) falla(`El nombre quedaría "${nombre}", que es muy largo: acorta el detalle.`, 'detalle');
+
+  const igual = otro => otro.nombre.toLowerCase() === nombre.toLowerCase();
+  const existe = estado.roperia.find(igual);
+  if (existe) falla(`Ya existe "${existe.nombre}": elígelo en vez de crearlo otra vez.`, 'talla');
+  const otros = lote.items.filter(x => x.id !== modal.itemId && x.productoNuevo);
+  if (otros.some(x => x.categoria === 'Ropería' && igual(x.productoNuevo))) falla(`"${nombre}" ya se está creando en esta lista.`, 'talla');
+
+  const unidad = unidadPrenda(prenda);
+  const minimo = leer(v, 'minimo', cantidadDe(unidad, { que: 'el stock mínimo', puedeSerCero: true }));
+  const codigoBarras = leerCodigoBarras(v, 'codigo-barras', { opcional: true });
+  if (codigoBarras && otros.some(x => x.productoNuevo.codigosBarras?.includes(codigoBarras))) falla('Ese código ya es de otro producto nuevo de esta lista.', 'codigo-barras');
+
+  const productoNuevo = {
+    nombre, codigo: nombre.slice(0, 2).toUpperCase(), prenda, talla, detalle,
+    envase: null, contenido: null, medida: null, unidad, minimo, cantidad: 0, lotes: [],
+  };
+  if (codigoBarras) productoNuevo.codigosBarras = [codigoBarras];
+
+  let x = lote.items.find(i => i.id === modal.itemId);
+  if (!x) {
+    x = nuevoItem({});
+    lote.items.push(x);
+  }
+  Object.assign(x, { categoria: 'Ropería', productoId: null, productoNuevo, dudas: [], avisos: {} });
+  abrirItem(x.id, { nuevo: !modal.itemId });
+}
+
+// Ropería > Tallas: agregar o cambiar la talla de alguien (residenteId: null = nuevo)
+export function abrirResidente(residenteId = null) {
+  abrirModal({ tipo: 'residente', residenteId, volver: null });
+}
+
+export async function guardarResidente(modal, v) {
+  // el grupo (Angelitos, Franciscos o Josefinos) se elige de la lista; el que ya tenia, si fuera otro de antes, tambien vale
+  const casa = v.casa ?? '';
+  const anterior = estado.residentes.find(r => r.id === modal.residenteId)?.casa;
+  if (!permitido(casa, [...casasSugeridas, ...(anterior ? [anterior] : [])])) falla('Elige el grupo.', 'casa');
+  const datos = {
+    nombre: formatoNombre(leer(v, 'nombre', reglas.nombreResidente)),
+    casa,
+    polo: tallaNormal(leer(v, 'polo', reglas.tallaOpcional)),
+    pantalon: tallaNormal(leer(v, 'pantalon', reglas.tallaOpcional)),
+    // vacio: no requiere
+    calzado: tallaNormal(leer(v, 'calzado', reglas.tallaOpcional)),
+    nota: leer(v, 'nota', reglas.notaTalla),
+  };
+  const mismo = r => r.id !== modal.residenteId && r.nombre.toLowerCase() === datos.nombre.toLowerCase() && r.casa.toLowerCase() === datos.casa.toLowerCase();
+  if (estado.residentes.some(mismo)) falla(`${datos.nombre} ya está en ${datos.casa}.`, 'nombre');
+
+  let res;
+  try {
+    res = modal.residenteId ? await editarResidenteAPI(modal.residenteId, datos) : await crearResidenteAPI(datos);
+  } catch (err) {
+    if (motivoDelServidor(err)) throw new Invalido(motivoDelServidor(err));
+    throw err;
+  }
+  const guardado = residenteDesdeDoc(modal.residenteId ? res : { ...datos, _id: res.id, _rev: res.rev });
+  estado.residentes = [...estado.residentes.filter(r => r.id !== guardado.id), guardado].sort(ordenResidentes);
+  estado.modal = null;
+  mostrarToast(modal.residenteId ? `Tallas de ${datos.nombre} guardadas` : `${datos.nombre} agregado a Tallas`);
+}
+
+export async function quitarResidente(modal) {
+  const r = estado.residentes.find(x => x.id === modal.residenteId);
+  if (!r) return cerrarModal();
+  try {
+    await borrarResidenteAPI(r.id, r._rev);
+  } catch (err) {
+    if (motivoDelServidor(err)) throw new Invalido(motivoDelServidor(err));
+    throw err;
+  }
+  estado.residentes = estado.residentes.filter(x => x.id !== r.id);
+  estado.modal = null;
+  mostrarToast(`${r.nombre} quitado de Tallas`);
 }
 
 export function leerProductoMerch(v) {
@@ -1813,11 +1932,7 @@ export function productoPorClave(clave) {
 }
 
 export function todosLosProductos() {
-  return [
-    ...estado.alimentos.map(item => ({ item, categoria: 'Alimentos' })),
-    ...estado.salud.map(item => ({ item, categoria: 'Salud' })),
-    ...estado.merch.map(item => ({ item, categoria: MERCH })),
-  ];
+  return inventarios.flatMap(({ categoria, lista }) => estado[lista].map(item => ({ item, categoria })));
 }
 
 // { item, categoria, nuevo } o null si todavia no se sabe que producto es
@@ -1900,7 +2015,7 @@ function problemasDeFila(x) {
   }
   if (esMerch(producto.categoria)) problemas.push(...problemasMerch(x, item, tipo));
   else if (tipo === 'Ingreso') {
-    if (x.vence === undefined) problemas.push('Falta la fecha de vencimiento');
+    if (x.vence === undefined && llevaVence(producto.categoria)) problemas.push('Falta la fecha de vencimiento');
     if (x.donadorDicho && !x.donador) problemas.push(`Donador "${x.donadorDicho}" no registrado`);
     if (x.donador && !x.actividad) problemas.push('Falta la actividad de la donación');
     // "donacion libre" sin decir quien: es una donacion, falta el donador
@@ -2211,9 +2326,10 @@ export function guardarItem(modal, v) {
     return abrirLista();
   }
 
-  const vence = esIngreso ? leerVencimiento(v) : undefined;
+  // ropería: sin fecha (undefined: no se muestra "Sin fecha" en la lista)
+  const vence = esIngreso && llevaVence(categoria) ? leerVencimiento(v) : undefined;
   const donador = esIngreso ? leerDonadorItem(v, x) : { donador: '', donadorNuevo: null, actividad: '' };
-  const para = !esIngreso && categoria === 'Salud' ? leerPara(v) : [];
+  const para = !esIngreso && llevaPara(categoria) ? leerPara(v, categoria) : [];
 
   Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para });
 
@@ -2371,6 +2487,7 @@ export async function cargarDatosDesdeDB({ silencioso = false, aplicar = () => t
       esAdmin() ? getUsuariosAPI() : Promise.resolve(null),
       getProveedoresAPI(),
       getCompradoresAPI(),
+      getResidentesAPI(),
     ]);
 
     // si algo falla se avisa (lo que no cargo queda como estaba)
@@ -2378,21 +2495,19 @@ export async function cargarDatosDesdeDB({ silencioso = false, aplicar = () => t
       mostrarToast('No se pudo conectar con el servidor. Algunos datos no se cargaron.');
     }
     if (!aplicar()) return;
-    const [respuestaInv, respuestaHist, respuestaDon, respuestaUsu, respuestaProv, respuestaComp] = resultados.map(r => (r.status === 'fulfilled' ? r.value : null));
+    const [respuestaInv, respuestaHist, respuestaDon, respuestaUsu, respuestaProv, respuestaComp, respuestaRes] = resultados.map(r => (r.status === 'fulfilled' ? r.value : null));
 
     if (respuestaInv) {
       const documentos = Array.isArray(respuestaInv) ? respuestaInv : (respuestaInv.docs || []);
       const todos = documentos.map(productoDesdeDoc);
-      estado.merch = todos.filter(doc => (doc.categoriaNombre || '').toLowerCase() === 'merchandising');
-      const formateados = todos.filter(doc => !estado.merch.includes(doc));
-
-      const saludDB = formateados.filter(doc => 
-        (doc.almacen && (doc.almacen.includes('medicinas') || doc.almacen.includes('higiene'))) || 
-        ['medicinas', 'higiene', 'salud'].includes((doc.categoriaNombre || '').toLowerCase())
-      );
-      estado.alimentos = formateados.filter(doc => !saludDB.includes(doc));
-      estado.salud = saludDB;
+      // cada producto a la lista de su inventario (estado.alimentos, estado.higiene, estado.roperia...)
+      // los muy viejos sin categoria pero guardados en el almacen de medicinas van a Salud
+      const categoriaDe = doc => (!doc.categoriaNombre && doc.almacen?.includes('medicinas') ? 'Salud' : categoriaDeBase(doc.categoriaNombre));
+      for (const { categoria, lista } of inventarios) estado[lista] = todos.filter(doc => categoriaDe(doc) === categoria);
     }
+
+    // Ropería > Tallas
+    if (Array.isArray(respuestaRes)) estado.residentes = respuestaRes.map(residenteDesdeDoc).sort(ordenResidentes);
 
     // historial
     if (Array.isArray(respuestaHist)) {

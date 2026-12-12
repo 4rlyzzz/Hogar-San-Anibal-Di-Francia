@@ -10,7 +10,8 @@
   prueba: los movimientos los registra el equipo (AREAS_LOCALES). Solo funciona con DEBUG=True:
   en Railway DEBUG es False y se niega, asi no se pueden borrar los datos reales.
 
-Crea donadores, proveedores, compradores, productos de Alimentos, Salud e higiene y Merchandising,
+Crea donadores, proveedores, compradores, productos de Alimentos, Salud, Higiene, Limpieza, Ropería
+(con las tallas de ejemplo) y Merchandising,
 y sus movimientos (ingresos, donaciones, salidas, ventas y ajustes) repartidos en las ultimas 8 semanas.
 Todo pasa por las mismas vistas de la API, con sus validaciones: el stock y los lotes quedan bien.
 
@@ -35,11 +36,12 @@ from django.core.management.base import BaseCommand, CommandError
 from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
-from api import movimientos
+from api import categorias, movimientos
 from api.couchdb_service import COUCHDB_URL, DBS, _request, create_document, get_documents_by_type, slug
 from api.movimientos import ZONA, RegistrarMovimientoView
 from api.views import (
-    CompradoresListCreateView, DonadoresListCreateView, InventarioListCreateView, ProveedoresListCreateView, UsuariosListCreateView,
+    CompradoresListCreateView, DonadoresListCreateView, InventarioListCreateView, ProveedoresListCreateView, ResidentesListCreateView,
+    UsuariosListCreateView,
     _clave_invalida,
 )
 
@@ -115,6 +117,15 @@ QUIEN = {
     ('Merchandising', 'salida'): ['secretaria', 'secretaria', 'direccion'],
     ('Alimentos', 'ajuste'): ['direccion'],
     ('Salud', 'ajuste'): ['direccion'],
+    ('Higiene', 'ingreso'): ['secretaria', 'direccion'],
+    ('Higiene', 'salida'): ['terapia', 'salud', 'secretaria'],
+    ('Higiene', 'ajuste'): ['direccion'],
+    ('Limpieza', 'ingreso'): ['secretaria', 'direccion'],
+    ('Limpieza', 'salida'): ['cocina', 'secretaria'],
+    ('Limpieza', 'ajuste'): ['direccion'],
+    ('Ropería', 'ingreso'): ['direccion', 'secretaria'],
+    ('Ropería', 'salida'): ['secretaria', 'terapia'],
+    ('Ropería', 'ajuste'): ['direccion'],
 }
 
 
@@ -165,7 +176,7 @@ ALIMENTOS = [
     ('Manzana', 'kg', None, 5, [I(13, 15, -1), S(9, 5), S(5, 4)]),
 ]
 
-# ---------- Salud e higiene ----------
+# ---------- Salud ----------
 SALUD = [
     ('Ácido valproico 250 mg/5 ml', 'frascos', ('Frasco', 120, 'ml'), 4, [I(50, 12, 420, 'Hospital Honorio Delgado', 'Donación libre'), S(30, 2, ['Mateo']), S(10, 2, ['Lucía'])]),
     ('Amitriptilina 25 mg', 'blísters', ('Blíster', 10, 'unidades'), 9, [I(55, 30, 500, 'Hospital Goyeneche'), S(40, 6, ['Thiago']), S(20, 6, ['Thiago']), S(5, 6, ['Thiago'])]),
@@ -179,14 +190,90 @@ SALUD = [
     ('Lactulosa 3.3 g/5 ml', 'frascos', ('Frasco', 180, 'ml'), 4, [I(37, 10, 20, 'Hospital Goyeneche', 'Donación libre'), S(16, 2, ['Thiago'])]),
     ('Levetiracetam 1000 mg', 'cajas', ('Caja', 30, 'unidades'), 3, [I(44, 6, 520, 'Hospital Honorio Delgado'), S(23, 2, ['Mateo']), S(2, 2, ['Mateo'])]),
     ('Lidocaína gel 2%', 'tubos', ('Tubo', 30, 'g'), 2, [I(40, 3, 300, 'ADRA Perú'), S(18, 2)]),
-    ('Pañales para adulto talla G', 'paquetes', ('Paquete', 20, 'unidades'), 10, [I(30, 25, None, 'Parroquia La Natividad', 'Maratón'), S(21, 6), S(11, 6), S(2, 5)]),
     ('Paracetamol 500 mg', 'cajas', ('Caja', 100, 'unidades'), 2, [I(42, 5, 640, 'Hospital Goyeneche', 'Donación libre'), S(28, 1), S(9, 1)]),
     ('Suero oral Suerox', 'botellas', ('Botella', 630, 'ml'), 5, [I(34, 15, -2, 'Colegio San José', 'Día del niño'), S(13, 5)]),
     ('Sulpirida 200 mg', 'blísters', ('Blíster', 10, 'unidades'), 5, [I(32, 12, 410, 'Hospital Honorio Delgado'), S(14, 3, ['Valentina'])]),
     ('Valproato de sodio 500 mg', 'blísters', ('Blíster', 10, 'unidades'), 12, [I(51, 40, 480, 'Hospital Goyeneche', 'Donación libre'), S(30, 10, ['Lucía']), S(9, 10, ['Lucía'])]),
-    ('Pasta dental Colgate', 'tubos', ('Tubo', 90, 'g'), 10, [I(29, 24, 700, 'Familia Torres Medina', 'Aniversario del hogar'), S(15, 8), S(1, 8)]),
-    ('Jabón de tocador', 'unidades', None, 20, [I(27, 48, None, 'Colegio San José'), S(13, 15), S(3, 12)]),
     ('Alcohol 70°', 'frascos', ('Frasco', 1000, 'ml'), 3, [I(26, 6, 720, 'ADRA Perú'), S(8, 2), A(0, 3, 'Salida no registrada')]),
+]
+
+# ---------- Higiene (lo personal de cada dia) ----------
+HIGIENE = [
+    ('Pañales para adulto talla M', 'paquetes', ('Paquete', 20, 'unidades'), 10, [I(33, 30, None, 'Parroquia La Natividad', 'Maratón'), S(24, 8), S(12, 8), S(3, 7)]),
+    ('Pañales para adulto talla G', 'paquetes', ('Paquete', 20, 'unidades'), 10, [I(30, 25, None, 'Parroquia La Natividad', 'Maratón'), S(21, 6), S(11, 6), S(2, 5)]),
+    ('Guantes de látex talla M', 'cajas', ('Caja', 100, 'unidades'), 3, [I(40, 6, 900, 'Hospital Goyeneche'), S(20, 2), S(5, 2)]),
+    ('Pañitos húmedos', 'paquetes', ('Paquete', 80, 'unidades'), 8, [I(28, 20, 500, 'Colegio San José', 'Día del niño'), S(14, 6), S(4, 6)]),
+    ('Pasta dental Colgate', 'tubos', ('Tubo', 90, 'g'), 10, [I(29, 24, 700, 'Familia Torres Medina', 'Aniversario del hogar'), S(15, 8), S(1, 8)]),
+    ('Cepillo dental suave', 'unidades', None, 10, [I(45, 30, None, 'Colegio San José'), S(30, 10), S(8, 12)]),
+    ('Prestobarba', 'paquetes', ('Paquete', 3, 'unidades'), 4, [I(36, 10, None, 'Familia Torres Medina'), S(18, 3), S(6, 4)]),
+    ('Colonia', 'frascos', ('Frasco', 250, 'ml'), 4, [I(39, 8, None, 'Parroquia La Natividad', 'Navidad'), S(16, 3)]),
+    ('Talco para pies', 'frascos', ('Frasco', 100, 'g'), 3, [I(37, 6, None, 'ADRA Perú'), S(19, 2), S(7, 2)]),
+    ('Shampoo anticaspa', 'botellas', ('Botella', 400, 'ml'), 6, [I(35, 12, 600, 'ADRA Perú', 'Campaña de invierno'), S(17, 4), S(5, 5)]),
+    ('Papel higiénico', 'paquetes', ('Paquete', 4, 'unidades'), 15, [I(26, 40, None, 'Colegio San José'), S(20, 12), S(10, 12), S(1, 10)]),
+    ('Hisopos', 'cajas', ('Caja', 100, 'unidades'), 2, [I(42, 5, None, 'Hospital Goyeneche'), S(21, 1)]),
+    ('Jabón líquido', 'botellas', ('Botella', 1, 'L'), 5, [I(31, 12, None, 'Colegio San José'), S(15, 4), S(4, 4)]),
+    ('Desodorante', 'unidades', None, 8, [I(34, 15, 540, 'Familia Torres Medina'), S(18, 6), S(6, 5)]),
+    ('Peine', 'unidades', None, 5, [I(48, 12, None, 'Colegio San José'), S(25, 4)]),
+    ('Jabón de tocador', 'unidades', None, 20, [I(27, 48, None, 'Colegio San José'), S(13, 15), S(3, 12)]),
+    ('Bloqueador solar 100 UV', 'frascos', ('Frasco', 120, 'ml'), 3, [I(38, 5, 15, 'ADRA Perú'), S(14, 2)]),
+    ('Repelente para mosquitos', 'frascos', ('Frasco', 120, 'ml'), 2, [I(33, 4, 400, 'ADRA Perú'), S(9, 1)]),
+    ('Crema para el cuerpo', 'frascos', ('Frasco', 400, 'ml'), 3, [I(29, 6, 450, 'Parroquia La Natividad'), S(11, 2)]),
+    ('Crema para las manos', 'tubos', ('Tubo', 100, 'ml'), 3, [I(29, 6, 450, 'Parroquia La Natividad'), S(10, 2), A(0, 1, 'Salida no registrada')]),
+]
+
+# ---------- Limpieza (de toda la casa) ----------
+LIMPIEZA = [
+    ('Limpiatodo', 'botellas', ('Botella', 1, 'L'), 4, [I(44, 12, None, 'ADRA Perú'), S(28, 3), S(12, 4)]),
+    ('Desinfectante', 'botellas', ('Botella', 1, 'L'), 4, [I(43, 10, None, 'ADRA Perú'), S(25, 3), S(9, 3)]),
+    ('Desengrasante', 'botellas', ('Botella', 500, 'ml'), 2, [I(41, 6, None, 'Familia Torres Medina'), S(20, 2), S(4, 2)]),
+    ('Lejía', 'botellas', ('Botella', 1, 'L'), 6, [I(39, 20, None, 'Colegio San José'), S(26, 6), S(13, 6), S(2, 5)]),
+    ('Bolsas de basura 50 L', 'paquetes', ('Paquete', 10, 'unidades'), 5, [I(37, 15, None, 'Parroquia La Natividad'), S(22, 5), S(8, 5)]),
+    ('Bolsas de basura 90 L', 'paquetes', ('Paquete', 10, 'unidades'), 4, [I(37, 10, None, 'Parroquia La Natividad'), S(22, 3), S(8, 4)]),
+    ('Ambientador en spray', 'unidades', None, 3, [I(35, 8, None, 'Familia Torres Medina'), S(18, 3), S(6, 3)]),
+    ('Trapeador de mopa con balde', 'unidades', None, 2, [I(50, 3, None, 'ADRA Perú', 'Campaña de invierno')]),
+    ('Escoba', 'unidades', None, 3, [I(50, 5, None, 'ADRA Perú', 'Campaña de invierno'), S(15, 1)]),
+    ('Papel toalla', 'paquetes', ('Paquete', 2, 'unidades'), 6, [I(32, 15, None, 'Colegio San José'), S(19, 5), S(7, 5)]),
+    ('Lavavajillas en pasta', 'potes', ('Pote', 1, 'kg'), 4, [I(36, 10, None, 'Parroquia La Natividad'), S(21, 3), S(5, 3)]),
+    ('Esponja verde', 'unidades', None, 10, [I(34, 30, None, 'Colegio San José'), S(20, 10), S(6, 10)]),
+    ('Esponja metálica', 'unidades', None, 6, [I(34, 15, None, 'Colegio San José'), S(20, 5), S(6, 6)]),
+    ('Detergente para ropa', 'bolsas', ('Bolsa', 2, 'kg'), 4, [I(40, 12, None, 'ADRA Perú'), S(24, 3), S(10, 4)]),
+    ('Trapos de limpieza', 'unidades', None, 10, [I(46, 20, None, 'Familia Torres Medina'), S(18, 6)]),
+    ('Mandil', 'unidades', None, 4, [I(52, 8, None, 'Hospital Honorio Delgado')]),
+    ('Toga de bioseguridad', 'unidades', None, 6, [I(47, 10, None, 'Hospital Honorio Delgado'), S(16, 4), S(3, 3)]),
+    ('Betún negro', 'unidades', None, 3, [I(45, 6, None, 'Colegio San José'), S(12, 2)]),
+    ('Escobilla para zapatos', 'unidades', None, 2, [I(45, 4, None, 'Colegio San José')]),
+]
+
+# ---------- Ropería (prendas por talla) ----------
+# (prenda, talla, detalle, minimo, movimientos): el nombre sale de ellas ("Polo talla M")
+ROPERIA = [
+    ('polo', 'S', '', 3, [I(40, 3, None, 'Familia Torres Medina', 'Campaña de invierno'), S(20, 2)]),
+    ('polo', 'M', '', 4, [I(40, 10, None, 'Familia Torres Medina', 'Campaña de invierno'), S(20, 3)]),
+    ('polo', 'L', '', 4, [I(42, 14, None, 'Parroquia La Natividad', 'Navidad'), S(18, 2)]),
+    ('pantalon', '28', 'buzo', 2, [I(38, 2, None, 'Colegio San José'), S(15, 1)]),
+    ('pantalon', '30', 'buzo', 2, [I(38, 5, None, 'Colegio San José'), S(15, 1)]),
+    ('pantalon', '32', 'buzo', 2, [I(38, 6, None, 'Colegio San José')]),
+    ('pantalon', '34', '', 1, [I(38, 1, None, 'Colegio San José')]),
+    ('calzado', '37', '', 1, [I(33, 1, None, 'ADRA Perú')]),
+    ('calzado', '39', '', 1, [I(33, 2, None, 'ADRA Perú'), S(10, 1)]),
+    ('calzado', '40', '', 2, [I(33, 3, None, 'ADRA Perú'), S(10, 1)]),
+    ('calzado', '42', '', 1, [I(33, 1, None, 'ADRA Perú')]),
+]
+# Tallas de ejemplo (nombres inventados: los reales los ingresa el hogar desde la app)
+# (nombre, casa, polo, pantalon, calzado (vacio = no requiere), nota)
+RESIDENTES = [
+    ('Mateo', 'Angelitos', 'S', '28', '', 'Pantalón de buzo'),
+    ('Thiago', 'Angelitos', 'M', '30', '', 'Pantalón de buzo'),
+    ('Lucas', 'Angelitos', 'L', '32', '', ''),
+    ('Diego', 'Angelitos', 'M', '30', '39', ''),
+    ('Samuel', 'Angelitos', 'S', '28', '37', 'Prefiere overol; botines de caña alta'),
+    ('Andrés', 'Franciscos', 'M', '30', '39', ''),
+    ('Bruno', 'Franciscos', 'M', '28', '40', ''),
+    ('Carlos', 'Franciscos', 'L', '32', '40', ''),
+    ('Daniel', 'Franciscos', 'L', '32', '40', ''),
+    ('Esteban', 'Josefinos', 'L', '32', '42', ''),
+    ('Felipe', 'Josefinos', 'L', '34', '43', ''),
+    ('Hugo', 'Josefinos', 'M', '30', '40', ''),
 ]
 
 # ---------- Merchandising ----------
@@ -292,19 +379,28 @@ class Command(BaseCommand):
 
         # todos los movimientos, del mas antiguo al mas nuevo (asi las salidas encuentran su stock)
         eventos = []
-        for categoria, lista in (('Alimentos', ALIMENTOS), ('Salud', SALUD)):
+        for categoria, lista in (('Alimentos', ALIMENTOS), ('Salud', SALUD), ('Higiene', HIGIENE), ('Limpieza', LIMPIEZA)):
             for nombre, unidad, envase, minimo, movs in lista:
                 datos = {'categoria': categoria, 'nombre': nombre, 'unidad': unidad, 'stock_minimo': minimo}
                 if envase:
                     datos.update(envase=envase[0], contenido=envase[1], medida=envase[2])
                 eventos += self._crear(datos, movs, merch=False)
+        for prenda, talla, detalle, minimo, movs in ROPERIA:
+            nombre = f"{categorias.PRENDAS[prenda]} talla {talla} {detalle}".strip()
+            eventos += self._crear({'categoria': 'Ropería', 'nombre': nombre, 'prenda': prenda, 'talla': talla, 'detalle': detalle,
+                                    'stock_minimo': minimo}, movs, merch=False)
+        hechos = sum(1 for n, casa, polo, pantalon, calzado, nota in RESIDENTES
+                     if self._post(ResidentesListCreateView, '/api/residentes/', {'nombre': n, 'casa': casa, 'polo': polo, 'pantalon': pantalon,
+                                                                                    'calzado': calzado, 'nota': nota}, saltar_repetido=True))
+        self.stdout.write(f'Tallas: {hechos} nuevos')
         for datos, movs in MERCH:
             eventos += self._crear({'categoria': 'Merchandising', **datos}, movs, merch=True)
 
         for orden, (dias, producto_id, nombre, categoria, tipo, datos) in enumerate(sorted(eventos, key=lambda e: -e[0])):
             self._movimiento(dias, orden, producto_id, nombre, categoria, tipo, datos)
 
-        self.stdout.write(f'Productos: {len(ALIMENTOS)} de Alimentos, {len(SALUD)} de Salud, {len(MERCH)} de Merchandising')
+        self.stdout.write(f'Productos: {len(ALIMENTOS)} de Alimentos, {len(SALUD)} de Salud, {len(HIGIENE)} de Higiene, '
+                          f'{len(LIMPIEZA)} de Limpieza, {len(ROPERIA)} de Ropería, {len(MERCH)} de Merchandising')
         self.stdout.write(f'Movimientos: {len(eventos)}')
         if self.errores:
             raise CommandError(f'Terminó con {self.errores} errores (ver arriba)')

@@ -278,6 +278,14 @@ export const reglas = {
   nombreComprador: texto({ min: 2, max: 60, tipo: 'nombre', que: 'el nombre del comprador' }),
   telefonoOpcional,
   ruc,
+  // Ropería: la talla puede ser solo un numero (40), por eso 'libre'
+  talla: texto({ max: 12, tipo: 'libre', que: 'la talla' }),
+  tallaOpcional: texto({ max: 12, tipo: 'libre', que: 'la talla', opcional: true }),
+  detallePrenda: texto({ max: 40, tipo: 'producto', que: 'el detalle', opcional: true }),
+  prendaOtra: texto({ min: 2, max: 40, tipo: 'producto', que: 'qué prenda es' }),
+  nombreResidente: texto({ min: 2, max: 60, tipo: 'nombre', que: 'el nombre' }),
+  casa: texto({ min: 2, max: 30, tipo: 'nombre', que: 'la casa' }),
+  notaTalla: texto({ max: 100, tipo: 'libre', que: 'la nota', opcional: true }),
 };
 
 // maxlength de los inputs
@@ -309,6 +317,11 @@ export const largos = {
   loteCodigo: 20,
   taller: 40,
   ruc: 11,
+  talla: 12,
+  detallePrenda: 40,
+  nombreResidente: 60,
+  casa: 30,
+  notaTalla: 100,
 };
 
 function mayuscula(texto) {

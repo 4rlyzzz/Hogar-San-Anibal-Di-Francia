@@ -134,7 +134,7 @@ export function PanelProducto({ modal }) {
             <div>
               <b>{item.cantidad} <small>{item.unidad}</small></b>
               {merch && <span className="producto-total">{textoPrecio(item)}{item.cantidad ? ` · en stock vale ${soles(item.cantidad * (item.precio ?? 0))}` : ''}</span>}
-              {!merch && textoPresentacion(item) && <span className="producto-total">{textoPresentacion(item)} · {textoTotal(item)}</span>}
+              {!merch && textoTotal(item) && <span className="producto-total">{textoPresentacion(item)} · {textoTotal(item)}</span>}
             </div>
             {problemas.length === 0 && <span className={`texto-${estadoProducto.color}`}>● {estadoProducto.texto}</span>}
           </div>

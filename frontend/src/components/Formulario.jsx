@@ -276,7 +276,14 @@ export function CampoArea({ areas, inicial = '', autoFocus = false }) {
 // solo en salidas de Salud: a quien o a quienes se les dio
 // sin nadie elegido es uso general
 // inicial: nombres ya elegidos (al editar); uno que no esta en la lista va como "otro"
-export function CampoPara({ ninos = [], inicial = [] }) {
+// textos: los de Salud (niños) o los de Ropería (las personas de Tallas, opcional)
+const textosPara = {
+  salud: { titulo: 'PARA QUIÉN', general: 'Uso general (no es para un niño en particular)', otro: '+ Otro niño/a…', otroCorto: 'otro niño/a', ayuda: 'Puedes elegir a varios niños.' },
+  roperia: { titulo: 'PARA QUIÉN (OPCIONAL)', general: 'Sin indicar', otro: '+ Otra persona…', otroCorto: 'otra persona', ayuda: 'Puedes elegir a varias personas.' },
+};
+
+export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
+  const t = textosPara[textos];
   const deFuera = inicial.find(n => !ninos.includes(n));
   const [elegidos, setElegidos] = useState(() => [...inicial.filter(n => ninos.includes(n)), ...(deFuera ? ['otro'] : [])]);
   const [nombreOtro, setNombreOtro] = useState(deFuera ?? '');
@@ -286,7 +293,7 @@ export function CampoPara({ ninos = [], inicial = [] }) {
     if (conOtro) otro.current.focus();
   }, [conOtro]);
 
-  const opciones = [['', 'Uso general (no es para un niño en particular)'], ...ninos.map(n => [n, n]), ['otro', '+ Otro niño/a…']];
+  const opciones = [['', t.general], ...ninos.map(n => [n, n]), ['otro', t.otro]];
   const mostrado = elegidos.length ? elegidos : [''];
 
   // elegir "uso general" quita a los niños, y elegir un niño quita "uso general"
@@ -297,7 +304,7 @@ export function CampoPara({ ninos = [], inicial = [] }) {
 
   return (
     <div className="campo">
-      <label htmlFor="para">PARA QUIÉN</label>
+      <label htmlFor="para">{t.titulo}</label>
       <Desplegable
         id="para"
         name="para"
@@ -307,7 +314,7 @@ export function CampoPara({ ninos = [], inicial = [] }) {
         onChange={cambiar}
         // en vez de "+ Otro niño/a…" muestra el nombre que se escribio
         textoBoton={() => (elegidos.length
-          ? elegidos.map(n => (n === 'otro' ? nombreOtro.trim() || 'otro niño/a' : n)).join(', ')
+          ? elegidos.map(n => (n === 'otro' ? nombreOtro.trim() || t.otroCorto : n)).join(', ')
           : opciones[0][1])}
       />
       <input
@@ -321,7 +328,7 @@ export function CampoPara({ ninos = [], inicial = [] }) {
         defaultValue={deFuera}
         onInput={e => setNombreOtro(e.target.value)}
       />
-      <small>Puedes elegir a varios niños.</small>
+      <small>{t.ayuda}</small>
     </div>
   );
 }

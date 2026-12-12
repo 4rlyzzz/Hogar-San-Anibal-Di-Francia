@@ -2,18 +2,20 @@
 import { useEffect, useState } from 'react';
 import { usuario } from '../data/datos.js';
 import { largos, decimalesDe, cantidadDe } from '../validacion.js';
-import { IconoDonadores, IconoUsuarios, IconoIngreso, IconoSalida, IconoProveedores, IconoCompradores } from '../assets/iconos.jsx';
+import { IconoDonadores, IconoUsuarios, IconoIngreso, IconoSalida, IconoProveedores, IconoCompradores, IconoRoperia } from '../assets/iconos.jsx';
 import { estado } from '../estado.js';
 import {
-  abrirModal, abrirProducto, abrirUsuario, esAdmin, opcionesActividad, opcionesNinos, productosParecidos,
+  abrirModal, abrirProducto, abrirUsuario, esAdmin, opcionesActividad, productosParecidos,
   revisarMovimiento, confirmarMovimiento, guardarProducto, revisarAjuste, confirmarAjuste, guardarUnion, confirmarBaja,
-  guardarDonador, guardarUsuario, cambiarMiClave, restablecerClave, roles, empezarLote, abrirLista, usarExistente, nombreDisponible, envasesAlimentos, envasesSalud, medidasSuelto, medidasSueltoSalud, medidasAlimentos, medidasSalud, medidaEntera,
+  guardarDonador, guardarUsuario, cambiarMiClave, restablecerClave, roles, empezarLote, abrirLista, usarExistente, nombreDisponible, medidaEntera,
   categorias, abrirPersona, guardarMinimo, miUsuario, cambiarMiUsuario, opcionesArea, guardarArea, listaMezclada, tipoDeItem,
+  presentacionesDe, llevaPara, llevaVence, opcionesPara, guardarResidente, quitarResidente,
 } from '../acciones.js';
+import { prendas, casasSugeridas, nombrePrenda, unidadPrenda } from '../logica/roperia.js';
 import { esMerch, soles, totalVenta, nombreMedio, nombreComprobante, textoTipo, puedeVence, precioSugerido } from '../logica/merch.js';
 import { CamposIngresoMerch, CamposSalidaMerch, CamposProductoMerch, CampoVenceMerch } from './Merch.jsx';
 import {
-  nombreCategoria, colorVencimiento, motivosAjuste, motivoCorreccion, stockAntes, textoPresentacion, envaseSingular, pluralizar, redondear, fechaActual, textoPara, formatoNombre,
+  nombreCategoria, colorCategoria, colorVencimiento, motivosAjuste, motivoCorreccion, stockAntes, textoPresentacion, envaseSingular, pluralizar, redondear, fechaActual, textoPara, formatoNombre,
 } from '../logica/comunes.js';
 import { cantidadVencida, disponible, lotesVencidos, fechaLote, fechaVence } from '../logica/lotes.js';
 import { useFormulario, CampoNumero, CampoClave, CampoArea, Fondo, Cabecera, Botones, MensajeError, sobreProducto, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones, filtrarNumero } from './Formulario.jsx';
@@ -63,7 +65,6 @@ function Datos({ filas }) {
 export function ModalMovimiento({ modal }) {
   const { item, categoria, movimiento: tipo } = modal;
   const esIngreso = tipo === 'Ingreso';
-  const esSalud = categoria === 'Salud';
   const merch = esMerch(categoria);
   const decimales = decimalesDe(item.unidad);
   const f = useFormulario();
@@ -111,7 +112,7 @@ export function ModalMovimiento({ modal }) {
                 <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" autoFocus onAviso={f.setError} />
                 <small>En stock: {item.cantidad} {item.unidad}</small>
               </div>
-              <CampoVencimiento />
+              {llevaVence(categoria) && <CampoVencimiento />}
             </div>
           ) : (
             <div className="campo">
@@ -122,7 +123,7 @@ export function ModalMovimiento({ modal }) {
           )}
 
           {esIngreso && !merch && <CampoDonador donadores={estado.donadores} actividades={opcionesActividad()} />}
-          {esSalud && !esIngreso && <CampoPara ninos={opcionesNinos()} />}
+          {llevaPara(categoria) && !esIngreso && <CampoPara ninos={opcionesPara(categoria)} textos={categoria === 'Ropería' ? 'roperia' : 'salud'} />}
           <CampoObservaciones ejemplo={merch ? (esIngreso ? 'Ej. llegaron 2 cajas golpeadas' : 'Ej. vendido en la kermés') : esIngreso ? 'Ej. llegó en cajas abolladas, falta la boleta' : 'Ej. se usó para la fiesta del sábado'} />
 
           <MensajeError texto={f.error} />
@@ -222,7 +223,139 @@ function ConfirmarMovimiento({ modal, datos, onVolver }) {
 // solo se define el producto; cuanto entra, vence y donador se ponen en su fila de la lista
 export function ModalProducto({ modal }) {
   if (esMerch(modal.categoria)) return <ModalProductoMerch modal={modal} />;
+  if (modal.categoria === 'Ropería') return <ModalProductoPrenda modal={modal} />;
   return <ModalProductoInventario modal={modal} />;
+}
+
+// ejemplo del nombre de cada inventario
+const ejemplosNombre = { Salud: 'Ej. Ibuprofeno 400 mg', Higiene: 'Ej. Shampoo anticaspa', Limpieza: 'Ej. Lejía', Alimentos: 'Ej. Leche Evaporada Gloria' };
+
+// Ropería: la prenda y su talla (el nombre sale de ahi: "Polo talla M")
+function ModalProductoPrenda({ modal }) {
+  const f = useFormulario();
+  const [prenda, setPrenda] = useState('');
+  const [talla, setTalla] = useState('');
+  const [detalle, setDetalle] = useState('');
+  const previa = prenda && talla.trim() && (prenda !== 'otro' || detalle.trim()) ? nombrePrenda({ prenda, talla, detalle }) : '';
+  const existe = previa && estado.roperia.find(p => p.nombre.toLowerCase() === previa.toLowerCase());
+
+  return (
+    <Fondo>
+      <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
+        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo="Prenda nueva" subtitulo="Se guarda junto con el ingreso" />
+        <div className="modal-cuerpo">
+          <SelectorCategoria modal={modal} />
+
+          <div className="campo">
+            <label>PRENDA</label>
+            <div className="filtros selector-categoria" role="radiogroup" aria-label="Prenda">
+              {prendas.map(([valor, texto]) => (
+                <button key={valor} type="button" role="radio" aria-checked={valor === prenda} className={valor === prenda ? 'activo' : ''} id={valor === prendas[0][0] ? 'prenda' : undefined}
+                  data-accion="prenda" onClick={() => setPrenda(valor)}>{texto}</button>
+              ))}
+            </div>
+            <input type="hidden" name="prenda" value={prenda} />
+          </div>
+
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="talla">TALLA</label>
+              <input id="talla" name="talla" type="text" autoComplete="off" maxLength={largos.talla} placeholder={prenda === 'calzado' ? 'Ej. 40' : prenda === 'pantalon' ? 'Ej. 30' : 'Ej. M'} onInput={e => setTalla(e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="detalle">{prenda === 'otro' ? 'QUÉ PRENDA ES' : 'DETALLE (OPCIONAL)'}</label>
+              <input id="detalle" name="detalle" type="text" autoComplete="off" maxLength={largos.detallePrenda} placeholder={prenda === 'otro' ? 'Ej. Casaca' : 'Ej. buzo'} onInput={e => setDetalle(e.target.value)} />
+            </div>
+          </div>
+          {previa && <p className={existe ? 'aviso-nombre' : 'presentacion-previa'}>{existe ? `Ya existe "${existe.nombre}": elígelo en vez de crearlo.` : `Se guardará como "${previa}"`}</p>}
+
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="minimo">STOCK MÍNIMO{prenda ? ` (${unidadPrenda(prenda).toUpperCase()})` : ''}</label>
+              <CampoNumero id="minimo" decimales={0} placeholder="Ej. 2" onAviso={f.setError} />
+            </div>
+            <div className="campo">
+              <label htmlFor="codigo-barras">CÓDIGO DE BARRAS (OPCIONAL)</label>
+              <input id="codigo-barras" name="codigo-barras" type="text" inputMode="numeric" autoComplete="off" maxLength={largos.codigoBarras} defaultValue={modal.codigoBarras} placeholder="Ej. 7751271010016" />
+            </div>
+          </div>
+          <small className="ayuda-prenda">Cada talla es un producto distinto: así la pestaña <b>¿Qué falta?</b> sabe cuántas hay de cada una.</small>
+
+          <MensajeError texto={f.error} />
+        </div>
+        <Botones textoGuardar="Crear y seguir" enviando={f.enviando} />
+      </form>
+    </Fondo>
+  );
+}
+
+// Ropería > Tallas: agregar o cambiar la talla de alguien
+export function ModalResidente({ modal }) {
+  const f = useFormulario();
+  const r = estado.residentes.find(x => x.id === modal.residenteId);
+  const [confirmarQuitar, setConfirmarQuitar] = useState(false);
+  const [casa, setCasa] = useState(r?.casa ?? '');
+  // las casas del hogar (y la que ya tenia, si fuera otra de antes)
+  const casas = [...new Set([...casasSugeridas, ...(r?.casa ? [r.casa] : [])])];
+  const quitar = async () => {
+    try {
+      await quitarResidente(modal);
+    } catch (err) {
+      f.setError(err.message || 'No se pudo quitar: vuelve a intentarlo.');
+    }
+  };
+
+  return (
+    <Fondo>
+      <form className="modal" id="form-residente" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarResidente(modal, v))}>
+        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo={r ? r.nombre : 'Agregar a Tallas'} subtitulo={r ? `${r.casa} · cambiar tallas` : 'Su grupo y sus tallas'} />
+        <div className="modal-cuerpo">
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="nombre">NOMBRE</label>
+              <input id="nombre" name="nombre" type="text" autoComplete="off" maxLength={largos.nombreResidente} defaultValue={r?.nombre} autoFocus={!r} placeholder="Ej. Juan Pablo" />
+            </div>
+            <div className="campo">
+              <label htmlFor="casa">GRUPO</label>
+              <Desplegable id="casa" name="casa" valor={casa} onChange={setCasa} opciones={[['', 'Elige el grupo…'], ...casas.map(c => [c, c])]} />
+            </div>
+          </div>
+          <div className="tres-columnas">
+            <div className="campo">
+              <label htmlFor="polo">POLO</label>
+              <input id="polo" name="polo" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.polo} placeholder="Ej. M" />
+            </div>
+            <div className="campo">
+              <label htmlFor="pantalon">PANTALÓN</label>
+              <input id="pantalon" name="pantalon" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.pantalon} placeholder="Ej. 30" />
+            </div>
+            <div className="campo">
+              <label htmlFor="calzado">CALZADO</label>
+              <input id="calzado" name="calzado" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.calzado} placeholder="Ej. 40" />
+            </div>
+          </div>
+          <small>Deja la talla vacía si no usa esa prenda (ej. calzado: no requiere).</small>
+          <div className="campo">
+            <label htmlFor="nota">NOTA (OPCIONAL)</label>
+            <input id="nota" name="nota" type="text" autoComplete="off" maxLength={largos.notaTalla} defaultValue={r?.nota} placeholder="Ej. prefiere overol" />
+          </div>
+
+          {r && esAdmin() && (confirmarQuitar
+            ? (
+              <div className="aviso-quitar">
+                <span>¿Quitar a {r.nombre} de Tallas?</span>
+                <button type="button" className="btn btn-blanco" onClick={() => setConfirmarQuitar(false)}>No</button>
+                <button type="button" className="btn btn-rojo" data-accion="quitar-talla" onClick={quitar}>Sí, quitar</button>
+              </div>
+            )
+            : <button type="button" className="link link-rojo" onClick={() => setConfirmarQuitar(true)}>Quitar de Tallas</button>)}
+
+          <MensajeError texto={f.error} />
+        </div>
+        <Botones textoGuardar={r ? 'Guardar tallas' : 'Agregar'} enviando={f.enviando} />
+      </form>
+    </Fondo>
+  );
 }
 
 function SelectorCategoria({ modal }) {
@@ -266,13 +399,13 @@ function ModalProductoMerch({ modal }) {
 function ModalProductoInventario({ modal }) {
   const { categoria } = modal;
   const esSalud = categoria === 'Salud';
+  const { envases, medidas, sueltos } = presentacionesDe(categoria);
   const f = useFormulario();
   const [parecidos, setParecidos] = useState(() => (modal.nombre ? productosParecidos(modal.nombre) : []));
   // lo que hace falta para mostrar u ocultar campos y la vista previa
   // presentacion: la que se dijo por voz ("bolsas de 10 L"), para empezar ya rellenado
   const dicha = modal.presentacion;
-  const medidas = esSalud ? medidasSalud : medidasAlimentos;
-  const [envase, setEnvase] = useState(() => ((esSalud ? envasesSalud : envasesAlimentos).includes(dicha?.unidad) ? dicha.unidad : ''));
+  const [envase, setEnvase] = useState(() => (envases.includes(dicha?.unidad) ? dicha.unidad : ''));
   const [medida, setMedida] = useState(() => (medidas.includes(dicha?.tamano?.medida) ? dicha.tamano.medida : medidas[0]));
   const [envaseOtro, setEnvaseOtro] = useState('');
   const [contenido, setContenido] = useState(dicha?.tamano ? String(dicha.tamano.valor) : '');
@@ -323,7 +456,7 @@ function ModalProductoInventario({ modal }) {
   return (
     <Fondo>
       <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
-        <Cabecera codigo="+" color={esSalud ? 'azul' : 'verde'} titulo="Producto nuevo" subtitulo="Se guarda junto con el ingreso" />
+        <Cabecera codigo="+" color={colorCategoria(categoria)} titulo="Producto nuevo" subtitulo="Se guarda junto con el ingreso" />
 
         <div className="modal-cuerpo">
           <SelectorCategoria modal={modal} />
@@ -338,7 +471,7 @@ function ModalProductoInventario({ modal }) {
               autoComplete="off"
               autoFocus
               defaultValue={modal.nombre}
-              placeholder={esSalud ? 'Ej. Ibuprofeno 400 mg' : 'Ej. Leche Evaporada Gloria'}
+              placeholder={ejemplosNombre[categoria] ?? ejemplosNombre.Alimentos}
               onInput={e => {
                 setNombre(e.target.value);
                 setParecidos(productosParecidos(e.target.value));
@@ -360,15 +493,15 @@ function ModalProductoInventario({ modal }) {
                 opciones={[
                   ['', 'en qué viene…'],
                   [null, 'Envase'],
-                  ...(esSalud ? envasesSalud : envasesAlimentos).map(e => [e, e]),
+                  ...envases.map(e => [e, e]),
                   ['otro', '+ otro envase…'],
                   [null, 'Suelto (a granel)'],
-                  ...(esSalud ? medidasSueltoSalud : medidasSuelto).map(m => [`suelto:${m}`, m]),
+                  ...sueltos.map(m => [`suelto:${m}`, m]),
                 ]}
               />
               <span className="fila-presentacion-de">de</span>
               <CampoNumero id="contenido-envase" decimales={decimalesContenido} placeholder={esSalud ? '10' : '400'} aria-label="Cuánto trae cada uno" defaultValue={dicha?.tamano?.valor ?? ''} onAviso={f.setError} onInput={e => setContenido(e.target.value)} />
-              <Desplegable id="medida" name="medida" aria-label="Medida" valor={medida} onChange={setMedida} opciones={(esSalud ? medidasSalud : medidasAlimentos).map(m => [m, m])} />
+              <Desplegable id="medida" name="medida" aria-label="Medida" valor={medida} onChange={setMedida} opciones={medidas.map(m => [m, m])} />
             </div>
             <input
               id="envase-otro"

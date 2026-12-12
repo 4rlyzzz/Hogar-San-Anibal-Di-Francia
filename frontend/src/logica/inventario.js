@@ -1,4 +1,4 @@
-// filtros de Alimentos y Salud e higiene
+// filtros de los inventarios (Alimentos, Salud, Higiene, Limpieza y las prendas de Ropería)
 import { disponible, cantidadVencida, diasHasta } from './comunes.js';
 import { lotesCon, estaVencido, diasDesde } from './lotes.js';
 

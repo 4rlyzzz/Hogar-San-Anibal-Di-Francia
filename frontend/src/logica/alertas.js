@@ -1,4 +1,4 @@
-import { diasParaVencer, diasHasta, nombreCategoria } from './comunes.js';
+import { diasParaVencer, diasHasta, nombreCategoria, inventarios } from './comunes.js';
 import { lotesCon, lotesVencidos, cantidadVencida, disponible, estaVencido } from './lotes.js';
 
 // excedente = stock - consumo diario * dias que faltan para vencer
@@ -86,7 +86,7 @@ function alertasDe(lista, categoria) {
 // todas las alertas ordenadas por prioridad
 // en Inicio va sin sobrestock porque tiene su recuadro
 export function calcularAlertas(estado, conSobrestock = true) {
-  let filas = [...alertasDe(estado.alimentos, 'Alimentos'), ...alertasDe(estado.salud, 'Salud'), ...alertasDe(estado.merch ?? [], 'Merchandising')];
+  let filas = inventarios.flatMap(({ categoria, lista }) => alertasDe(estado[lista] ?? [], categoria));
 
   // el sobrestock reemplaza la fila de ese producto
   const sobra = conSobrestock ? itemSobrestock(estado) : null;

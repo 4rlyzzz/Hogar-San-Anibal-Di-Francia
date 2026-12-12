@@ -709,9 +709,10 @@
 .texto-azul { color: #2f7fb5; }
 .texto-morado { color: #6b4fc0; }
 
+/* 8 recuadros: los 6 inventarios y las 2 alertas, de 4 en 4 */
 .panel-recuadros {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
   margin-bottom: 18px;
 }
@@ -1016,6 +1017,9 @@
 
 .leyenda-barras i.barra-verde { background: #3fb98f; }
 .leyenda-barras i.barra-azul { background: #2f7fb5; }
+.leyenda-barras i.barra-celeste { background: #2fa4b5; }
+.leyenda-barras i.barra-amarillo { background: #d4a514; }
+.leyenda-barras i.barra-rosa { background: #d0679b; }
 .leyenda-barras i.barra-baja { background: #d9534f; }
 .leyenda-barras i.barra-minimo { background: repeating-linear-gradient(135deg, #a9b7b2 0 2px, #e6ece9 2px 5px); }
 
@@ -3191,8 +3195,9 @@ button.uf-usuario:hover b {
   margin-top: 0;
 }
 
+/* 7 pestañas: si no entran, se deslizan (sin partir los nombres) */
 .lote-categorias button {
-  flex: 1;
+  flex: 1 0 auto;
   padding: 7px 10px;
 }
 
@@ -3933,4 +3938,142 @@ button.uf-usuario:hover b {
   font-weight: 500;
   font-size: 11px;
   color: #7c8b86;
+}
+
+/* ---------- Ropería: ¿Qué falta? · Prendas · Tallas ---------- */
+.pestanas-roperia {
+  display: inline-flex;
+  margin-top: 12px;
+}
+
+.roperia-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  color: #3d4b46;
+}
+
+.roperia-pedido {
+  margin-bottom: 18px;
+}
+
+.roperia-pedido ul {
+  margin: 4px 0 14px;
+  padding-left: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.roperia-pedido p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #3d4b46;
+}
+
+/* Polos, Pantalones y Calzado lado a lado (se acomodan solos segun el ancho) */
+.roperia-grupos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.falta-fila {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.4fr;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 20px;
+  border-bottom: 1px solid #f2f5f4;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tallas-fila {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 70px 90px 100px 1.4fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 20px;
+  font-size: 13px;
+}
+
+.tallas-fila.fila-titulos {
+  padding: 11px 20px;
+  font-size: 11px;
+}
+
+.tallas-nota {
+  color: #6f7e79;
+  font-size: 12px;
+}
+
+/* Tallas: polo, pantalon y calzado lado a lado */
+.tres-columnas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.link-rojo {
+  align-self: flex-start;
+  margin-left: 0;
+  color: #c1423c;
+}
+
+.aviso-quitar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fbeceb;
+  font-size: 13px;
+  color: #c1423c;
+}
+
+.aviso-quitar span {
+  flex: 1 1 100%;
+}
+
+/* grafico de stock: 6 inventarios no entran en una fila; se desliza sin partir los nombres */
+.grafico-cabecera .selector-stock {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.grafico-cabecera .selector-stock::-webkit-scrollbar {
+  display: none;
+}
+
+/* ¿Qué falta? sin tallas todavia: un ejemplo de lo que se vera */
+.roperia-vacio p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.roperia-ejemplo-titulo {
+  font-weight: 600;
+}
+
+.roperia-ejemplo {
+  align-self: stretch;
+  border: 1px dashed #e0e7e4;
+  border-radius: 12px;
+  overflow: hidden;
+  opacity: 0.85;
+}
+
+/* Tallas: "12 de 12" y "+ Agregar" en una fila; los grupos al medio (o debajo, si no entran) */
+.tallas-barra .barra-tabla-resumen,
+.tallas-barra .btn {
+  white-space: nowrap;
+}
+
+.tallas-barra .btn {
+  flex: none;
 }

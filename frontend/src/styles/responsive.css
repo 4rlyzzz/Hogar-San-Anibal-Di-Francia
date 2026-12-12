@@ -25,17 +25,18 @@
     display: none;
   }
 
-  /* inicio: los 5 recuadros en 3 + 2 (ninguno queda solo):
-     arriba los inventarios (Alimentos, Salud, Merch), abajo las alertas (Por vencer, Bajo stock) */
+  /* inicio: los 8 recuadros en 3 + 3 + 2 (ninguno queda solo):
+     arriba los 6 inventarios, abajo las alertas (Por vencer, Bajo stock) */
   .panel-recuadros {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  .panel-recuadros > :nth-child(-n + 3) {
+  /* los 6 inventarios de 3 en 3 y las 2 alertas de 2 en 2 */
+  .panel-recuadros > :nth-child(-n + 6) {
     grid-column: span 2;
   }
 
-  .panel-recuadros > :nth-child(n + 4) {
+  .panel-recuadros > :nth-child(n + 7) {
     grid-column: span 3;
   }
 
@@ -740,31 +741,48 @@
     white-space: normal;
   }
 
+  /* icono y su nombre debajo */
   .menu-movil-iconos button {
     flex: 0 0 calc((100% - 4 * 4px) / 5);
     scroll-snap-align: start;
-    height: 40px;
+    min-width: 0;
+    height: 46px;
+    padding: 4px 2px 3px;
     border: 0;
     border-radius: 14px;
     background: transparent;
     color: #8b9a95;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .menu-movil-texto {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.1;
   }
 
   .menu-movil-iconos button svg {
-    width: 22px;
-    height: 22px;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
   }
 
-  /* agregar producto: el "+" flota encima de la barra de abajo (que mide unos 58px) */
+  /* agregar producto: el "+" flota encima de la barra de abajo (que mide unos 64px con los nombres) */
   .btn-flotante {
     right: 18px;
-    bottom: calc(82px + env(safe-area-inset-bottom));
+    bottom: calc(88px + env(safe-area-inset-bottom));
   }
 
   .btn-flotante-voz {
-    bottom: calc(152px + env(safe-area-inset-bottom));
+    bottom: calc(158px + env(safe-area-inset-bottom));
   }
 
   .menu-movil-iconos button.activo {
@@ -794,5 +812,62 @@
   .encabezado-derecha .filtros button {
     padding: 10px 4px;
     font-size: 12px;
+  }
+}
+
+/* celular: Tallas como tarjetas (nombre y casa arriba, tallas abajo) */
+@media (max-width: 767px) {
+  .tallas-fila.fila-titulos {
+    display: none;
+  }
+
+  .tallas-fila {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 4px;
+    padding: 12px 14px;
+  }
+
+  .tallas-nombre {
+    grid-column: 1 / 3;
+  }
+
+  .tallas-casa {
+    text-align: right;
+    color: #6f7e79;
+    font-size: 12px;
+  }
+
+  .tallas-nota {
+    grid-column: 1 / -1;
+  }
+
+  .tallas-nota:empty {
+    display: none;
+  }
+
+  .falta-fila {
+    padding: 10px 14px;
+  }
+
+  .pestanas-roperia {
+    display: flex;
+  }
+}
+
+/* celular: los grupos van en su propia fila, debajo, y se deslizan si no entran */
+@media (max-width: 767px) {
+  .tallas-barra .barra-tabla-resumen {
+    flex: 1 1 auto;
+  }
+
+  .tallas-barra .tallas-grupos {
+    order: 3;
+    flex: 1 1 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tallas-barra .tallas-grupos button {
+    flex: 1 0 auto;
   }
 }

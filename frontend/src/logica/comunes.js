@@ -9,11 +9,32 @@ export function iniciales(nombre) {
   return letras.toUpperCase();
 }
 
+// ---------- los inventarios, en un solo lugar ----------
+// categoria: como se llama en la pantalla; lista: donde esta en el estado (estado.roperia);
+// base: como se guarda en CouchDB (igual que backend/api/categorias.py); color: sus pastillas e iconos
+export const inventarios = [
+  { categoria: 'Alimentos', lista: 'alimentos', base: 'alimentos', color: 'verde' },
+  { categoria: 'Salud', lista: 'salud', base: 'salud', color: 'azul' },
+  { categoria: 'Higiene', lista: 'higiene', base: 'higiene', color: 'celeste' },
+  { categoria: 'Limpieza', lista: 'limpieza', base: 'limpieza', color: 'amarillo' },
+  { categoria: 'Ropería', lista: 'roperia', base: 'roperia', color: 'rosa' },
+  { categoria: 'Merchandising', lista: 'merch', base: 'merchandising', color: 'morado' },
+];
+const porCategoria = Object.fromEntries(inventarios.map(i => [i.categoria, i]));
+export const inventarioDe = categoria => porCategoria[categoria];
+
+// lo guardado en la base ('roperia', 'Ropería', 'medicinas') -> 'Ropería'. Lo desconocido, Alimentos (como antes)
+const sinTildes = t => String(t ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function categoriaDeBase(valor) {
+  const v = sinTildes(valor);
+  if (v === 'medicinas') return 'Salud';
+  return inventarios.find(i => i.base === v || sinTildes(i.categoria) === v)?.categoria ?? 'Alimentos';
+}
+
 // nombre visible de cada categoria
-export const nombresCategoria = { Alimentos: 'Alimentos', Salud: 'Salud e higiene', Merchandising: 'Merchandising' };
+export const nombresCategoria = Object.fromEntries(inventarios.map(i => [i.categoria, i.categoria]));
 export const nombreCategoria = categoria => nombresCategoria[categoria] || categoria;
-const coloresCategoria = { Alimentos: 'verde', Salud: 'azul', Merchandising: 'morado' };
-export const colorCategoria = categoria => coloresCategoria[categoria] || 'gris';
+export const colorCategoria = categoria => porCategoria[categoria]?.color || 'gris';
 
 export const mediosPago = [['efectivo', 'Efectivo'], ['yape-plin', 'Yape / Plin'], ['transferencia', 'Transferencia']];
 
@@ -65,6 +86,7 @@ export function momento(fila) {
 export const envases = {
   bolsas: 'Bolsa', latas: 'Lata', sacos: 'Saco', cajas: 'Caja', paquetes: 'Paquete', botellas: 'Botella',
   frascos: 'Frasco', sobres: 'Sobre', blísters: 'Blíster', ampollas: 'Ampolla', tubos: 'Tubo',
+  galones: 'Galón', potes: 'Pote',
 };
 
 // 'bolsas' -> 'Bolsa'
@@ -82,6 +104,8 @@ export function pluralizar(singular) {
 
 // 'Bolsa x 1 kg'; '' si es suelto
 export function textoPresentacion(item) {
+  // ropería: 'Talla M · buzo'
+  if (item.prenda) return [`Talla ${item.talla}`, item.prenda !== 'otro' && item.detalle].filter(Boolean).join(' · ');
   if (!item.contenido || !item.medida) return '';
   return `${item.envase || envaseSingular(item.unidad)} x ${item.contenido} ${item.medida}`;
 }

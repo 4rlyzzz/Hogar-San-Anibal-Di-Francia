@@ -112,3 +112,18 @@ export const IconoEditar = () => (
 export const IconoBorrar = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
 );
+
+// Higiene: gota con burbujas
+export const IconoHigiene = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M10 4.5c-2.6 3.4-4.5 6-4.5 8.6a4.5 4.5 0 0 0 9 0c0-2.6-1.9-5.2-4.5-8.6Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><circle cx="17.6" cy="6.4" r="1.9" stroke="currentColor" strokeWidth="1.5"/><circle cx="19" cy="11.6" r="1.2" stroke="currentColor" strokeWidth="1.5"/></svg>
+);
+
+// Limpieza: rociador
+export const IconoLimpieza = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M8 9.5h6.5l1 10.2a1 1 0 0 1-1 1.1H8.5a1 1 0 0 1-1-1.1L8 9.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><path d="M9.5 9.5V6.8h3.8l2.7-2.3M13.3 6.8h3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/><path d="M19 4.2v.01M20.5 6.5v.01M19 8.8v.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+);
+
+// Ropería: polo
+export const IconoRoperia = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M9 4.2 4 6.5l1.8 4.2 2.2-.9V19.8h8v-10l2.2.9L20 6.5l-5-2.3a3 3 0 0 1-6 0Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>
+);

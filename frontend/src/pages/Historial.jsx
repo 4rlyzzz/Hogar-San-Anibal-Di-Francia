@@ -47,8 +47,8 @@ export function Historial() {
   });
   const subcategorias = subcategoriasDe(f.tipoMerch);
   const chips = chipsHistorial(f);
-  // "para quien" solo en Salud
-  const ninos = ['Alimentos', 'Merchandising'].includes(f.categoria) ? [] : opcionesDe(estado.historial, 'para');
+  // "para quien" solo en Salud y Ropería
+  const ninos = ['Todos', 'Salud', 'Ropería'].includes(f.categoria) ? opcionesDe(estado.historial, 'para') : [];
   const conMerch = f.categoria === 'Merchandising' || (f.categoria === 'Todos' && estado.historial.some(x => x.categoria === 'Merchandising'));
   const sinMerch = f.categoria !== 'Todos' && f.categoria !== 'Merchandising';
   const abierto = estado.filtrosAbiertos === 'historialFiltros';

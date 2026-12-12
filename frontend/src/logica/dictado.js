@@ -1171,6 +1171,11 @@ export function categoriaDe(palabra) {
   if (p.startsWith('alimento')) return 'Alimentos';
   if (p.startsWith('salud')) return 'Salud';
   if (p.startsWith('merch') || p.startsWith('march')) return 'Merchandising';
+  // estos solo llegan de la IA ("categoria": "limpieza"): en el texto dicho no se buscan,
+  // porque son parte de muchos nombres ("Trapos de limpieza", "Kit de higiene")
+  if (p === 'higiene') return 'Higiene';
+  if (p === 'limpieza') return 'Limpieza';
+  if (p === 'roperia') return 'Ropería';
   return null;
 }
 
