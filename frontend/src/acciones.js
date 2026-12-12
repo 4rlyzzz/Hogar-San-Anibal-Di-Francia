@@ -26,23 +26,23 @@ import {
   borrarResidenteAPI,
 } from './servicios/api.js';
 // los formularios mandan sus valores como objeto { campo: texto }; si algo no pasa la validacion se lanza Invalido
-import { estado, refrescar } from './estado.js';
+import { estado, refrescar, alRefrescar } from './estado.js';
 import { usuario, actividadesDonacion, ninos } from './data/datos.js';
 import { reglas, cantidadDe, cantidadMaxima, numero as reglaNumero, limpiarTexto, fechaFiltro, largos } from './validacion.js';
 import {
   iniciales, nombreCategoria, motivoCorreccion, motivosAjuste, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
   pluralizar, envaseSingular, mismoId, redondear, ninosDe, textoPresentacion, formatoNombre, momento,
-  inventarios, inventarioDe, categoriaDeBase,
+  inventarios, inventarioDe, categoriaDeBase, subcategoriasInventario, nombreSubcategoria,
 } from './logica/comunes.js';
-import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas } from './logica/roperia.js';
+import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas, nombreConGrupo } from './logica/roperia.js';
 import { planDescuento, disponible, cantidadVencida } from './logica/lotes.js';
 import { inventarioVacio } from './logica/inventario.js';
-import { filtrarHistorial, filtrosHistorialVacios } from './logica/historial.js';
+import { filtrarHistorial, filtrosHistorialVacios, subcategoriaDeFila } from './logica/historial.js';
 import { listaDonadores, actividadesDe, nombreDonador } from './logica/donadores.js';
 import { descargarHistorial, nombreArchivoHistorial, descargarDonadores, nombreArchivoDonadores, descargarPersonas, nombreArchivoPersonas } from './logica/exportar.js';
 import {
   CATEGORIA as MERCH, esMerch, tiposMerch, ordenTipos, unidadesVenta, articulosDe, tallas, comprobantes, mediosPago, nombreMerch, nombreMerchDisponible, baseMerch,
-  precioSugerido, pideVence, puedeVence, llevaLote, llevaProveedor, pideProveedor, llevaCosto, merchVacio, textoTipoMovimiento,
+  precioSugerido, puedeVence, llevaLote, llevaProveedor, pideProveedor, llevaCosto, merchVacio, textoTipoMovimiento,
 } from './logica/merch.js';
 import { personas, personasVacio, listaPersonas, montoDe, tiposDe } from './logica/personas.js';
 import { interpretarMezclado, sugerirProductosDictados, avisoPresentacionDictada } from './logica/dictado.js';
@@ -138,6 +138,7 @@ export function abrirModal(modal) {
 
 // alCerrar: la ventana decide a donde volver (por ejemplo, de editar a la lista)
 export function cerrarModal() {
+  apartarVentana();
   const alCerrar = estado.modal?.alCerrar;
   if (alCerrar) return alCerrar();
   estado.modal = null;
@@ -186,6 +187,7 @@ function docProducto(item, categoria) {
     categoria: inventarioDe(categoria)?.base ?? 'alimentos',
     // ropería: el servidor arma el nombre con la prenda y la talla ("Polo talla M")
     ...(item.prenda ? { prenda: item.prenda, talla: item.talla, detalle: item.detalle || '' } : {}),
+    ...(item.subcategoria ? { subcategoria: item.subcategoria } : {}),
     unidad: item.unidad,
     stock_minimo: item.minimo || 0,
     codigo: item.codigo || '',
@@ -342,11 +344,14 @@ export function iniciar() {
     const vista = leerVista();
     cargarDatosDesdeDB().then(() => {
       if (vista?.scroll) window.scrollTo(0, vista.scroll);
+      retomarRegistro({ alEntrar: !vista });
     });
   }
 
   // antes de recargar o cerrar la pestaña se anota donde estaba
   window.addEventListener('pagehide', guardarVista);
+  window.addEventListener('pagehide', guardarRegistro);
+  alRefrescar(anotarBorrador);
 
   // al volver a la pestaña (o desbloquear el celular) se trae lo que otros hicieron mientras tanto
   // (y si un admin le cambio el rol o lo desactivo)
@@ -362,6 +367,108 @@ export function iniciar() {
       .then(cambioRol => cambioRol && recargarSiSePuede())
       .catch(error => console.error('No se pudo revisar la cuenta:', error));
   }, 60 * 1000);
+}
+
+const claveRegistro = () => `registro:${usuario.id}`;
+const seccionesConRegistro = () => ['Inicio', ...inventarios.map(i => i.categoria), 'Historial'];
+const ventanasConBorrador = ['lote-item', 'producto'];
+
+function guardarRegistro() {
+  if (!usuario.id) return;
+  try {
+    if (!estado.lote) {
+      localStorage.removeItem(claveRegistro());
+      return;
+    }
+    const m = estado.modal;
+    const abierta = m && ventanasConBorrador.includes(m.tipo) ? ventanaAMedias(m) : estado.lote.pendiente ?? null;
+    if (!estado.lote.items.length && !abierta) {
+      localStorage.removeItem(claveRegistro());
+      return;
+    }
+    localStorage.setItem(claveRegistro(), JSON.stringify({ lote: estado.lote, abierta, guardado: Date.now() }));
+  } catch {
+    return;
+  }
+}
+
+function ventanaAMedias(m) {
+  return {
+    tipo: m.tipo, itemId: m.itemId ?? null, categoria: m.categoria ?? null, nombre: m.nombre ?? '', codigoBarras: m.codigoBarras ?? '',
+    presentacion: m.presentacion ?? null, borrador: m.borrador ?? null, borradorFila: m.borradorFila ?? null,
+  };
+}
+
+function apartarVentana() {
+  const m = estado.modal;
+  if (!estado.lote || !m || !ventanasConBorrador.includes(m.tipo) || !m.borrador) return;
+  if (m.tipo === 'lote-item') {
+    const x = estado.lote.items.find(i => i.id === m.itemId);
+    if (x) x.borrador = m.borrador;
+    return;
+  }
+  estado.lote.pendiente = ventanaAMedias(m);
+  mostrarToast('Quedó a medias: lo sigues con el botón +');
+}
+
+export function seguirRegistro() {
+  if (!estado.lote) return;
+  const pendiente = estado.lote.pendiente;
+  estado.lote.pendiente = null;
+  reabrirRegistro(pendiente);
+}
+
+let registroPendiente = null;
+export function anotarBorrador() {
+  clearTimeout(registroPendiente);
+  registroPendiente = setTimeout(guardarRegistro, 400);
+}
+
+function leerRegistro() {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(claveRegistro()) ?? 'null');
+    const lote = guardado?.lote;
+    if (!lote || !['Ingreso', 'Salida'].includes(lote.tipo) || !Array.isArray(lote.items)) return null;
+    return guardado;
+  } catch {
+    return null;
+  }
+}
+
+function retomarRegistro({ alEntrar = true } = {}) {
+  const guardado = leerRegistro();
+  if (!guardado) return;
+  const { lote, abierta } = guardado;
+  if (estado.lote?.items.length) {
+    if (!alEntrar && abierta && !estado.modal) reabrirRegistro(abierta);
+    return;
+  }
+  for (const x of lote.items) if (!['Ingreso', 'Salida'].includes(x.tipo)) x.tipo = lote.tipo;
+  estado.lote = lote;
+  siguienteItem = Math.max(siguienteItem, ...lote.items.map(x => Number(x.id) + 1 || 0));
+  if (!alEntrar && !abierta) return refrescar();
+  if (typeof lote.seccion === 'string' && lote.seccion !== estado.seccion && seccionesConRegistro().includes(lote.seccion)) irA(lote.seccion);
+  const pendiente = lote.pendiente;
+  lote.pendiente = null;
+  reabrirRegistro(abierta ?? pendiente);
+  if (alEntrar) mostrarToast('Seguimos con el registro que dejaste a medias');
+}
+
+function reabrirRegistro(abierta) {
+  const alVolver = () => (estado.lote?.items.length ? abrirLista() : abrirBusqueda());
+  if (abierta?.tipo === 'lote-item' && estado.lote.items.some(x => x.id === abierta.itemId)) {
+    estado.modal = null;
+    return abrirItem(abierta.itemId, { borrador: abierta.borrador });
+  }
+  if (abierta?.tipo === 'producto' && permitido(abierta.categoria, categorias) && creaProductos(abierta.itemId)) {
+    estado.modal = null;
+    return abrirModal({
+      tipo: 'producto', categoria: abierta.categoria, itemId: abierta.itemId, nombre: abierta.nombre, codigoBarras: abierta.codigoBarras,
+      presentacion: abierta.presentacion, borrador: abierta.borrador, borradorFila: abierta.borradorFila, volver: alVolver, alCerrar: cerrarLote,
+    });
+  }
+  if (estado.lote.items.length) abrirLista();
+  else alVolver();
 }
 
 // ---------- volver a donde estaba al recargar ----------
@@ -473,6 +580,7 @@ export async function iniciarSesion(v) {
 
     entrar(cuenta);
     await cargarDatosDesdeDB();
+    retomarRegistro();
     return null;
   } catch (err) {
     console.error('Error en login:', err);
@@ -501,6 +609,8 @@ function entrar(cuenta) {
 }
 
 export function salir() {
+  clearTimeout(registroPendiente);
+  guardarRegistro();
   // el siguiente que entre empieza en Inicio
   try {
     sessionStorage.removeItem(claveVista);
@@ -599,11 +709,12 @@ function limpiarDependientes(grupo, campo) {
   if (grupo !== 'historialFiltros') return;
   // al cambiar de categoria se limpian producto y niño; tipo y subcategoria solo valen en merchandising
   if (campo === 'categoria') {
-    Object.assign(f, { producto: 'Todos', para: 'Todos' });
-    if (f.categoria !== MERCH) Object.assign(f, { tipoMerch: 'Todos', subcategoria: 'Todos' });
+    Object.assign(f, { producto: 'Todos', para: 'Todos', subcategoria: 'Todos' });
+    if (f.categoria !== MERCH) f.tipoMerch = 'Todos';
   }
   if (campo === 'tipoMerch' || campo === 'subcategoria') f.producto = 'Todos';
-  if ((campo === 'tipoMerch' || campo === 'subcategoria') && f[campo] !== 'Todos') f.categoria = MERCH;
+  if (campo === 'tipoMerch' && f.tipoMerch !== 'Todos') f.categoria = MERCH;
+  if (campo === 'subcategoria' && f.subcategoria !== 'Todos' && f.categoria === 'Todos') f.categoria = MERCH;
 }
 
 // valor sin filtro
@@ -679,7 +790,7 @@ export const llevaVence = categoria => categoria !== 'Ropería';
 // Ropería: los nombres de la pestaña Tallas; Salud: los de siempre
 export function opcionesPara(categoria) {
   if (categoria !== 'Ropería') return opcionesNinos();
-  return [...new Set(estado.residentes.map(r => r.nombre))].sort((a, b) => a.localeCompare(b));
+  return [...new Set(estado.residentes.map(nombreConGrupo))].sort((a, b) => a.localeCompare(b));
 }
 
 export function opcionesNinos() {
@@ -895,11 +1006,7 @@ function leerMerch(v, item, esIngreso) {
     return { comprobanteTipo: tipo, comprobanteNumero: leer(v, 'comprobante-numero', reglas.comprobanteNumero) };
   };
   if (esIngreso) {
-    let vence = null;
-    if (pideVence(item)) {
-      if (!v.vencimiento) falla('Pon la fecha de vencimiento.', 'vencimiento');
-      vence = leer(v, 'vencimiento', reglas.vencimiento);
-    } else if (puedeVence(item)) vence = leerVencimiento(v);
+    const vence = puedeVence(item) && v.vencimiento ? leer(v, 'vencimiento', reglas.vencimiento) : null;
     return {
       vence,
       proveedor: llevaProveedor(item) ? elegirPersona('proveedor', v, 'proveedor', pideProveedor(item)) : { nombre: '', nuevo: null },
@@ -912,8 +1019,11 @@ function leerMerch(v, item, esIngreso) {
   }
   const medio = v['medio-pago'] ?? '';
   if (medio && !permitido(medio, mediosPago.map(([m]) => m))) falla('Elige el medio de pago de la lista.', 'medio-pago');
+  const igv = v.igv ?? 'no';
+  if (!permitido(igv, ['no', 'si'])) falla('Elige si lleva IGV.', 'igv');
   return {
     precio: leer(v, 'precio', reglas.precioUnitario),
+    igv: igv === 'si',
     comprador: elegirPersona('comprador', v, 'comprador'),
     medioPago: medio,
     ...comprobante(),
@@ -924,7 +1034,7 @@ function peticionMerch(m, nombres) {
   return {
     proveedor: nombres.proveedor ?? '', comprador: nombres.comprador ?? '',
     costo_unitario: m.costo ?? null, costo_materiales: m.costoMateriales ?? null, taller: m.taller ?? '', lote_codigo: m.loteCodigo ?? '',
-    precio_unitario: m.precio ?? null, medio_pago: m.medioPago ?? '',
+    precio_unitario: m.precio ?? null, igv: Boolean(m.igv), medio_pago: m.medioPago ?? '',
     comprobante_tipo: m.comprobanteTipo ?? '', comprobante_numero: m.comprobanteNumero ?? '',
   };
 }
@@ -969,19 +1079,28 @@ export function abrirEditarMinimo(categoria, id) {
 export async function guardarMinimo(modal, v) {
   const { item, categoria } = modal;
   const minimo = leer(v, 'minimo', cantidadDe(item.unidad, { que: 'el stock mínimo', puedeSerCero: true }));
-  if (minimo === item.minimo) {
+  const conSubcategoria = subcategoriasInventario(categoria).length > 0;
+  const subcategoria = conSubcategoria && (v.subcategoria || item.subcategoria) ? leerSubcategoria(v, categoria) : null;
+  const cambios = {};
+  if (minimo !== item.minimo) cambios.stock_minimo = minimo;
+  if (subcategoria && subcategoria !== item.subcategoria) cambios.subcategoria = subcategoria;
+  if (!Object.keys(cambios).length) {
     abrirModal({ tipo: 'panel-producto', item, categoria, volver: null });
     return;
   }
   try {
-    actualizarProducto(item, await actualizarProductoAPI(item.id, { stock_minimo: minimo }));
+    actualizarProducto(item, await actualizarProductoAPI(item.id, cambios));
   } catch (err) {
     if (motivoDelServidor(err)) falla(motivoDelServidor(err));
     throw err;
   }
   // de vuelta al detalle, ya con el nuevo minimo
   abrirModal({ tipo: 'panel-producto', item, categoria, volver: null });
-  mostrarToast(`Stock mínimo: ${minimo} ${item.unidad} · ${item.nombre}`);
+  const textos = [
+    cambios.stock_minimo !== undefined && `Stock mínimo: ${minimo} ${item.unidad}`,
+    cambios.subcategoria && `En ${nombreSubcategoria(categoria, subcategoria)}`,
+  ].filter(Boolean);
+  mostrarToast(`${textos.join(' · ')} · ${item.nombre}`);
 }
 
 function leerDescuento(d) {
@@ -1194,6 +1313,7 @@ export function guardarProducto(modal, v) {
   if (categoria === 'Ropería') return guardarPrenda(modal, v);
 
   const escrito = leer(v, 'nombre', reglas.nombreProducto);
+  const subcategoria = leerSubcategoria(v, categoria);
   const { unidad, envase, contenido, medida } = leerPresentacion(v, categoria);
   const otros = lote.items.filter(x => x.id !== modal.itemId && x.productoNuevo);
 
@@ -1217,6 +1337,7 @@ export function guardarProducto(modal, v) {
   for (const r of libre.renombrar) if (r.nuevo) r.item.nombre = r.nombre;
 
   const productoNuevo = { nombre, codigo: nombre.slice(0, 2).toUpperCase(), envase, contenido, medida, unidad, minimo, cantidad: 0, lotes: [] };
+  if (subcategoria) productoNuevo.subcategoria = subcategoria;
   if (codigoBarras) productoNuevo.codigosBarras = [codigoBarras];
 
   let x = lote.items.find(i => i.id === modal.itemId);
@@ -1225,7 +1346,20 @@ export function guardarProducto(modal, v) {
     lote.items.push(x);
   }
   Object.assign(x, { categoria, productoId: null, productoNuevo, dudas: [], avisos: {} });
-  abrirItem(x.id, { nuevo: !modal.itemId });
+  seguirConElIngreso(modal, v, x);
+}
+
+function leerSubcategoria(v, categoria) {
+  const opciones = subcategoriasInventario(categoria).map(([s]) => s);
+  if (!opciones.length) return '';
+  const elegida = v.subcategoria ?? '';
+  if (!permitido(elegida, opciones)) falla('Elige la subcategoría.', 'subcategoria');
+  return elegida;
+}
+
+function seguirConElIngreso(modal, v, x) {
+  modal.borrador = v;
+  abrirItem(x.id, { nuevo: !modal.itemId, borrador: modal.borradorFila });
 }
 
 // ---------- Ropería ----------
@@ -1262,7 +1396,7 @@ function guardarPrenda(modal, v) {
     lote.items.push(x);
   }
   Object.assign(x, { categoria: 'Ropería', productoId: null, productoNuevo, dudas: [], avisos: {} });
-  abrirItem(x.id, { nuevo: !modal.itemId });
+  seguirConElIngreso(modal, v, x);
 }
 
 // Ropería > Tallas: agregar o cambiar la talla de alguien (residenteId: null = nuevo)
@@ -1280,8 +1414,10 @@ export async function guardarResidente(modal, v) {
     casa,
     polo: tallaNormal(leer(v, 'polo', reglas.tallaOpcional)),
     pantalon: tallaNormal(leer(v, 'pantalon', reglas.tallaOpcional)),
+    pantalonTipo: leer(v, 'pantalon-tipo', reglas.tipoPrenda).toLowerCase(),
     // vacio: no requiere
     calzado: tallaNormal(leer(v, 'calzado', reglas.tallaOpcional)),
+    calzadoTipo: leer(v, 'calzado-tipo', reglas.tipoPrenda).toLowerCase(),
     nota: leer(v, 'nota', reglas.notaTalla),
   };
   const mismo = r => r.id !== modal.residenteId && r.nombre.toLowerCase() === datos.nombre.toLowerCase() && r.casa.toLowerCase() === datos.casa.toLowerCase();
@@ -1323,7 +1459,7 @@ export function leerProductoMerch(v) {
 
   const p = { tipoMerch, subcategoria, nombreBase: formatoNombre(leer(v, 'nombre', reglas.nombreMerch)) };
   if (tipoMerch === 'paneton') {
-    Object.assign(p, { unidad: 'unidades', marca: leer(v, 'marca', reglas.marca), presentacion: leer(v, 'presentacion', reglas.presentacionMerch) });
+    Object.assign(p, { unidad: 'unidades', marca: leer(v, 'marca', reglas.marcaOpcional), presentacion: leer(v, 'presentacion', reglas.presentacionMerch) });
   } else {
     p.unidad = v.unidad ?? '';
     if (!permitido(p.unidad, unidadesVenta.map(([u]) => u))) falla('Elige la unidad de venta.', 'unidad');
@@ -1398,7 +1534,7 @@ function guardarProductoMerch(modal, v) {
     lote.items.push(x);
   }
   Object.assign(x, { categoria: MERCH, productoId: null, productoNuevo, dudas: [], avisos: {} });
-  abrirItem(x.id, { nuevo: !modal.itemId });
+  seguirConElIngreso(modal, v, x);
 }
 
 // "ya existe algo parecido": se usa ese producto en la fila
@@ -1440,7 +1576,7 @@ export function historialProducto(item, categoria) {
 // los que vienen de la base pueden no tener contenido/medida (undefined) y los nuevos los tienen en null: valen igual
 function sePuedenUnir(item, otro) {
   const igual = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
-  const campos = ['unidad', 'contenido', 'medida', ...(item.tipoMerch ? ['tipoMerch', 'subcategoria', 'talla'] : [])];
+  const campos = ['unidad', 'contenido', 'medida', ...(item.tipoMerch ? ['tipoMerch', 'subcategoria', 'talla'] : []), ...(item.prenda ? ['prenda', 'talla'] : [])];
   return !mismoId(item.id, otro.id) && campos.every(c => igual(otro[c], item[c]));
 }
 
@@ -1611,7 +1747,10 @@ async function descargar(crear, aviso) {
 
 // descarga lo filtrado
 export function descargarExcelHistorial() {
-  const filas = filtrarHistorial(estado).map(f => ({ ...f, tipoTexto: textoTipoMovimiento(f, estado.merch) }));
+  const filas = filtrarHistorial(estado).map(f => ({
+    ...f,
+    tipoTexto: f.categoria === MERCH ? textoTipoMovimiento(f, estado.merch) : nombreSubcategoria(f.categoria, subcategoriaDeFila(f, estado)),
+  }));
   if (filas.length === 0) return Promise.resolve();
   return descargar(() => descargarHistorial(filas, nombreArchivoHistorial(estado.historialFiltros)), `Excel descargado · ${filas.length} movimientos`);
 }
@@ -1908,7 +2047,7 @@ function nuevoItem(datos) {
 function merchVacioItem() {
   return {
     proveedor: '', proveedorNuevo: null, proveedorDicho: '', comprador: '', compradorNuevo: null, compradorDicho: '',
-    costo: null, costoMateriales: null, taller: '', loteCodigo: '', precio: null, medioPago: '', comprobanteTipo: '', comprobanteNumero: '',
+    costo: null, costoMateriales: null, taller: '', loteCodigo: '', precio: null, igv: false, medioPago: '', comprobanteTipo: '', comprobanteNumero: '',
   };
 }
 
@@ -2034,8 +2173,7 @@ function problemasMerch(x, item, tipo) {
   const problemas = [];
   const dicho = campo => x[`${campo}Dicho`] && !x[campo];
   if (tipo === 'Ingreso') {
-    if (pideVence(item) && !x.vence) problemas.push('Falta la fecha de vencimiento');
-    if (llevaCosto(item) && x.costo == null) problemas.push('Falta el costo unitario');
+    if (llevaCosto(item) && x.costo == null) problemas.push('Falta el costo de compra');
     if (llevaProveedor(item) && dicho('proveedor')) problemas.push(`Proveedor "${x.proveedorDicho}" no registrado`);
     else if (pideProveedor(item) && !x.proveedor) problemas.push('Falta el proveedor');
   } else {
@@ -2050,7 +2188,7 @@ function problemasMerch(x, item, tipo) {
 // con una lista del otro tipo se sigue en la misma: ingresos y salidas se guardan juntos
 export function empezarLote(tipo) {
   if (!permitido(tipo, ['Ingreso', 'Salida'])) return;
-  if (!estado.lote) estado.lote = { tipo, items: [] };
+  if (!estado.lote) estado.lote = { tipo, items: [], seccion: estado.seccion };
   const cambia = estado.lote.tipo !== tipo;
   // las filas de antes conservan su tipo
   for (const x of estado.lote.items) x.tipo = tipoDeItem(x);
@@ -2073,7 +2211,7 @@ export function descartarLote() {
 // cerrar con × o fuera de la ventana: la lista no se pierde, sigue en el boton "+"
 function cerrarLote() {
   estado.modal = null;
-  if (estado.lote?.items.length) mostrarToast('La lista quedó guardada: la encuentras en el botón +');
+  if (estado.lote?.items.length || estado.lote?.pendiente) mostrarToast('La lista quedó guardada: la encuentras en el botón +');
   else {
     estado.lote = null;
     refrescar();
@@ -2089,7 +2227,7 @@ export function abrirBusqueda() {
   if (!estado.lote) return;
   const volver = () => {
     if (estado.lote?.items.length) return abrirLista();
-    estado.lote = null;
+    if (!estado.lote?.pendiente) estado.lote = null;
     abrirModal({ tipo: 'elegir', volver: null });
   };
   abrirModal({ tipo: 'lote-manual', volver, alCerrar: cerrarLote });
@@ -2200,7 +2338,7 @@ export function agregarDictado(v, vista) {
   if (!filas.length) falla('No se pudo reconocer ningún producto claro en el dictado. Intenta nuevamente.', 'dictado');
   if (filas.some(r => !r.tipo)) falla('Falta decir si es ingreso o salida. Por ejemplo: "ingreso de dos kilos de arroz".', 'dictado');
 
-  if (!estado.lote) estado.lote = { tipo: filas[0].tipo, items: [] };
+  if (!estado.lote) estado.lote = { tipo: filas[0].tipo, items: [], seccion: estado.seccion };
   const lote = estado.lote;
   for (const x of lote.items) x.tipo = tipoDeItem(x);
 
@@ -2243,18 +2381,21 @@ export function agregarDictado(v, vista) {
 
 // ---------- editar o quitar una fila ----------
 // nuevo: si se vuelve sin guardar, la fila se quita y se regresa a donde se eligio (la busqueda)
-export function abrirItem(id, { nuevo = false } = {}) {
-  if (!estado.lote?.items.some(x => x.id === id)) return;
+export function abrirItem(id, { nuevo = false, borrador = null } = {}) {
+  const fila = estado.lote?.items.find(x => x.id === id);
+  if (!fila) return;
+  borrador = borrador ?? fila.borrador ?? null;
   const anterior = estado.modal;
   const volver = () => {
     if (nuevo) {
+      const fila = estado.modal?.tipo === 'lote-item' ? estado.modal.borrador : null;
       estado.lote.items = estado.lote.items.filter(x => x.id !== id);
-      if (anterior) return abrirModal({ ...anterior, volver: anterior.volver ?? null });
+      if (anterior) return abrirModal({ ...anterior, volver: anterior.volver ?? null, borradorFila: fila ?? anterior.borradorFila ?? null });
     }
     if (estado.lote.items.length) abrirLista();
     else abrirBusqueda();
   };
-  abrirModal({ tipo: 'lote-item', itemId: id, volver, alCerrar: volver });
+  abrirModal({ tipo: 'lote-item', itemId: id, volver, alCerrar: volver, borrador });
 }
 
 export function quitarItem(id) {
@@ -2321,7 +2462,8 @@ export function guardarItem(modal, v) {
       vence: esIngreso ? m.vence : undefined, donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [],
       ...(esIngreso ? persona('proveedor') : persona('comprador')),
       costo: m.costo ?? null, costoMateriales: m.costoMateriales ?? null, taller: m.taller ?? '', loteCodigo: m.loteCodigo ?? '',
-      precio: m.precio ?? null, medioPago: m.medioPago ?? '', comprobanteTipo: m.comprobanteTipo, comprobanteNumero: m.comprobanteNumero,
+      precio: m.precio ?? null, igv: Boolean(m.igv), medioPago: m.medioPago ?? '', comprobanteTipo: m.comprobanteTipo, comprobanteNumero: m.comprobanteNumero,
+      borrador: null,
     });
     return abrirLista();
   }
@@ -2331,7 +2473,7 @@ export function guardarItem(modal, v) {
   const donador = esIngreso ? leerDonadorItem(v, x) : { donador: '', donadorNuevo: null, actividad: '' };
   const para = !esIngreso && llevaPara(categoria) ? leerPara(v, categoria) : [];
 
-  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para });
+  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para, borrador: null });
 
   abrirLista();
 }
@@ -2441,7 +2583,8 @@ export async function confirmarLote(modal) {
 
   const productos = n => `${n} ${n === 1 ? 'producto' : 'productos'}`;
   if (!fallidas.length) {
-    estado.lote = null;
+    const pendiente = estado.lote?.pendiente;
+    estado.lote = pendiente ? { tipo: estado.lote.tipo, items: [], seccion: estado.lote.seccion, pendiente } : null;
     if (estado.modal === modal) estado.modal = null;
     estado.filtro = 'Todos';
     const salidas = total - ingresos;

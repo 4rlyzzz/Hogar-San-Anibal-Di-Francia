@@ -1,10 +1,30 @@
 import { useEstado } from '../estado.js';
-import { filtrarInsumos, porVencer, bajoMinimo, nombreCategoria, inventarioDe } from '../logica/comunes.js';
-import { filtrarInventario, chipsInventario, opcionesVence, opcionesLleva, opcionesStock, ordenesInventario } from '../logica/inventario.js';
+import { cambiar } from '../acciones.js';
+import { filtrarInsumos, porVencer, bajoMinimo, nombreCategoria, inventarioDe, subcategoriasInventario } from '../logica/comunes.js';
+import { filtrarInventario, chipsInventario, opcionesVence, opcionesLleva, opcionesStock, ordenesInventario, subcategoriaDe } from '../logica/inventario.js';
 import { Encabezado, SinResultados, usePaginacion, Paginacion } from '../components/Comunes.jsx';
 import { tamanosTarjetas } from '../logica/paginas.js';
 import { BotonFiltros, Chips, PanelFiltros, CampoSelect, opcionesCon } from '../components/Filtros.jsx';
 import { Tarjeta } from '../components/Tarjeta.jsx';
+
+function PestanasSubcategoria({ categoria, productos, actual }) {
+  const subs = subcategoriasInventario(categoria);
+  const sin = productos.filter(p => subcategoriaDe(p) === 'sin').length;
+  const pestanas = [['Todos', 'Todos'], ...subs, ...(sin ? [['sin', 'Sin subcategoría']] : [])];
+  return (
+    <div className="filtros pestanas-merch pestanas-subcategoria" role="tablist" aria-label="Subcategoría">
+      {pestanas.map(([valor, texto]) => {
+        const n = valor === 'Todos' ? productos.length : productos.filter(p => subcategoriaDe(p) === valor).length;
+        return (
+          <button key={valor} type="button" role="tab" aria-selected={valor === actual} className={valor === actual ? 'activo' : ''} data-accion="subcategoria" data-subcategoria={valor}
+            onClick={() => cambiar(e => (e.inventarioFiltros.subcategoria = valor))}>
+            {texto} <span className="filtro-numero">{n}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 // pagina de Alimentos, Salud, Higiene y Limpieza (y las prendas de Ropería)
 // pestanas: las de Ropería, bajo el titulo
@@ -36,6 +56,11 @@ export function Inventario({ categoria, pestanas }) {
         extra={<BotonFiltros grupo="inventarioFiltros" activos={chips.length} abierto={abierto} />}
         debajo={pestanas}
       />
+      {subcategoriasInventario(categoria).length > 0 && (
+        <div className="merch-barra">
+          <PestanasSubcategoria categoria={categoria} productos={productos} actual={f.subcategoria ?? 'Todos'} />
+        </div>
+      )}
       {chips.length > 0 && <div className="chips-inventario"><Chips grupo="inventarioFiltros" chips={chips} /></div>}
       {lista.length
         ? <div className="grilla">{pagina.visibles.map(item => <Tarjeta key={item.id} item={item} categoria={categoria} />)}</div>

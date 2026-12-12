@@ -102,3 +102,75 @@ class TallasTests(PruebaAPI):
     def test_hay_que_iniciar_sesion(self):
         self.salir()
         self.assertEqual(self.client.get('/api/residentes/').status_code, 401)
+
+    def test_tipo_de_pantalon_y_calzado(self):
+        r = self.agregar(pantalonTipo='Overol', calzadoTipo='  botines de caña alta ')
+        self.assertEqual(r.status_code, 201, r.data)
+        doc = self.couch.leer('residente', r.data['id'])
+        self.assertEqual((doc['pantalonTipo'], doc['calzadoTipo']), ('overol', 'botines de caña alta'))
+        otro = self.couch.leer('residente', self.agregar(nombre='Hugo').data['id'])
+        self.assertEqual((otro['pantalonTipo'], otro['calzadoTipo']), ('', ''))
+
+
+class SubcategoriasTests(PruebaAPI):
+    def setUp(self):
+        super().setUp()
+        self.entrar_como(self.admin)
+
+    def crear(self, **datos):
+        return self.client.post('/api/inventario/', {'nombre': 'Arroz', 'categoria': 'Alimentos', 'unidad': 'kg', 'stock_minimo': 2, **datos}, format='json')
+
+    def test_se_guarda_la_subcategoria(self):
+        for categoria, sub in (('Alimentos', 'secos'), ('Higiene', 'piel'), ('Salud', 'farmacia')):
+            r = self.crear(nombre=f'Algo de {categoria}', categoria=categoria, subcategoria=sub)
+            self.assertEqual(r.status_code, 201, r.data)
+            self.assertEqual(self.couch.leer('producto', r.data['id'])['subcategoria'], sub)
+
+    def test_solo_las_de_su_inventario(self):
+        self.assertEqual(self.crear(subcategoria='piel').status_code, 400)
+        self.assertEqual(self.crear(categoria='Limpieza', subcategoria='secos').status_code, 400)
+        r = self.crear(nombre='Lentejas')
+        self.assertEqual(r.status_code, 201)
+        self.assertIsNone(self.couch.leer('producto', r.data['id'])['subcategoria'])
+
+    def test_se_le_pone_despues(self):
+        doc_id = self.crear().data['id']
+        r = self.client.put(f'/api/inventario/{doc_id}/', {'subcategoria': 'secos'}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.couch.leer('producto', doc_id)['subcategoria'], 'secos')
+        self.assertEqual(self.client.put(f'/api/inventario/{doc_id}/', {'subcategoria': 'farmacia'}, format='json').status_code, 400)
+        self.assertEqual(self.couch.leer('producto', doc_id)['subcategoria'], 'secos')
+
+    def test_el_movimiento_lleva_la_subcategoria(self):
+        doc_id = self.crear(subcategoria='secos').data['id']
+        m = self.client.post('/api/movimientos/', {'tipo': 'ingreso', 'producto_id': doc_id, 'cantidad': 3}, format='json')
+        self.assertEqual(m.status_code, 201, m.data)
+        self.assertEqual(m.data['movimiento']['subcategoria'], 'secos')
+
+
+class RoperiaUnirYParaTests(PruebaAPI):
+    def setUp(self):
+        super().setUp()
+        self.entrar_como(self.admin)
+
+    def prenda(self, **datos):
+        r = self.client.post('/api/inventario/', {'categoria': 'Ropería', 'stock_minimo': 0, **datos}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data['id']
+
+    def test_unir_solo_misma_prenda_y_talla(self):
+        m = self.prenda(prenda='polo', talla='M')
+        l = self.prenda(prenda='polo', talla='L')
+        r = self.client.post('/api/productos/unir/', {'origen_id': m, 'destino_id': l}, format='json')
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertIn('prenda y talla', r.data['error'])
+        otro_m = self.prenda(prenda='polo', talla='M', detalle='manga larga')
+        self.assertEqual(self.client.post('/api/productos/unir/', {'origen_id': otro_m, 'destino_id': m}, format='json').status_code, 200)
+
+    def test_para_quien_con_su_grupo(self):
+        doc_id = self.prenda(prenda='polo', talla='M')
+        self.client.post('/api/movimientos/', {'tipo': 'ingreso', 'producto_id': doc_id, 'cantidad': 3}, format='json')
+        nombre = 'Gabriel del Corazón de Jesús Ccorimanya Puma (Franciscos)'
+        r = self.client.post('/api/movimientos/', {'tipo': 'salida', 'producto_id': doc_id, 'cantidad': 1, 'para': [nombre]}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['movimiento']['para'], [nombre])

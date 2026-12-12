@@ -23,6 +23,27 @@ export const inventarios = [
 const porCategoria = Object.fromEntries(inventarios.map(i => [i.categoria, i]));
 export const inventarioDe = categoria => porCategoria[categoria];
 
+export const subcategorias = {
+  Alimentos: [['secos', 'Secos'], ['desayunos', 'Desayunos y cereales'], ['lacteos', 'Lácteos y huevos'], ['conservas', 'Conservas'], ['condimentos', 'Condimentos'], ['frescos', 'Frescos']],
+  Higiene: [['frecuente', 'Mayor frecuencia'], ['corporal', 'Higiene corporal'], ['piel', 'Cuidado de la piel']],
+  Salud: [['medicamentos', 'Medicamentos'], ['farmacia', 'Farmacia']],
+};
+export const ejemplosSubcategoria = {
+  secos: 'Arroz, azúcar, harina, menestras, fideos, quinua…',
+  desayunos: 'Cereales, maca, cocoa, mates, mermelada, café…',
+  lacteos: 'Leche, quesos, huevos, mantequilla, yogurt…',
+  conservas: 'Aceite, atún, gelatina, levadura, salsa de tomate…',
+  condimentos: 'Sal, sillao, vinagre, comino, orégano, canela…',
+  frescos: 'Papa, verduras, frutas, pollo, pan…',
+  frecuente: 'Pañales, guantes, pañitos húmedos',
+  corporal: 'Pasta y cepillo dental, jabón, shampoo, papel higiénico…',
+  piel: 'Bloqueador, repelente, cremas',
+  medicamentos: 'Los de uso frecuente (las recetas de cada uno)',
+  farmacia: 'Los de vez en cuando, de uso general',
+};
+export const subcategoriasInventario = categoria => subcategorias[categoria] ?? [];
+export const nombreSubcategoria = (categoria, valor) => subcategoriasInventario(categoria).find(([v]) => v === valor)?.[1] ?? '';
+
 // lo guardado en la base ('roperia', 'Ropería', 'medicinas') -> 'Ropería'. Lo desconocido, Alimentos (como antes)
 const sinTildes = t => String(t ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 export function categoriaDeBase(valor) {

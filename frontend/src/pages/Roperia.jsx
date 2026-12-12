@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useEstado } from '../estado.js';
 import { cambiar, abrirResidente, mostrarToast } from '../acciones.js';
-import { necesidades, textoPedido, casasSugeridas } from '../logica/roperia.js';
+import { necesidades, textoPedido, casasSugeridas, textoTalla, textoTipos } from '../logica/roperia.js';
 import { Encabezado, TituloSeccion } from '../components/Comunes.jsx';
 import { Inventario } from './Inventario.jsx';
 
@@ -84,7 +84,7 @@ function QueFalta({ estado }) {
             <div className="falta-fila fila-titulos"><span>TALLA</span><span>LA USAN</span><span>HAY</span><span>ESTADO</span></div>
             {g.filas.map(f => (
               <div key={f.talla} className="falta-fila" title={f.quienes.length ? `La usan: ${f.quienes.join(', ')}` : 'Nadie la usa'}>
-                <b>{f.talla}</b>
+                <b>{f.talla}{textoTipos(f.tipos) && <small className="falta-tipos"> {textoTipos(f.tipos)}</small>}</b>
                 <span>{f.usan}</span>
                 <span>{f.hay}</span>
                 <span><span className={`pastilla ${colorEstado[f.estado]}`}>{textoEstado(f)}</span></span>
@@ -127,8 +127,8 @@ function Tallas({ estado }) {
           <b className="tallas-nombre">{r.nombre}</b>
           <span className="tallas-casa">{r.casa}</span>
           <span><small className="solo-movil">Polo </small>{r.polo || '—'}</span>
-          <span><small className="solo-movil">Pantalón </small>{r.pantalon || '—'}</span>
-          <span><small className="solo-movil">Calzado </small>{r.calzado || 'No requiere'}</span>
+          <span><small className="solo-movil">Pantalón </small>{textoTalla(r.pantalon, r.pantalonTipo) || '—'}</span>
+          <span><small className="solo-movil">Calzado </small>{textoTalla(r.calzado, r.calzadoTipo) || 'No requiere'}</span>
           <span className="tallas-nota">{r.nota}</span>
         </button>
       ))}

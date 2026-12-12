@@ -174,6 +174,12 @@ ALIMENTOS = [
     ('Sal yodada', 'bolsas', ('Bolsa', 1, 'kg'), 3, [I(53, 10, None, 'Familia Torres Medina'), S(27, 2)]),
     ('Quinua', 'bolsas', ('Bolsa', 1, 'kg'), 4, [I(36, 10, 150, 'Parroquia La Natividad', 'Campaña de invierno'), S(20, 3), S(3, 4)]),
     ('Manzana', 'kg', None, 5, [I(13, 15, -1), S(9, 5), S(5, 4)]),
+    ('Cocoa', 'bolsas', ('Bolsa', 160, 'g'), 4, [I(37, 10, 240, 'Colegio San José', 'Día del niño'), S(21, 3), S(6, 3)]),
+    ('Mates filtrantes de manzanilla', 'cajas', ('Caja', 25, 'unidades'), 3, [I(41, 8, 500, 'Parroquia La Natividad'), S(19, 2)]),
+    ('Queso fresco', 'kg', None, 2, [I(5, 4, 6), S(3, 2)]),
+    ('Salsa de tomate', 'botellas', ('Botella', 400, 'g'), 3, [I(38, 8, 280, 'ADRA Perú'), S(17, 2), S(4, 2)]),
+    ('Comino molido', 'sobres', ('Sobre', 30, 'g'), 4, [I(46, 12, 400, 'Familia Torres Medina'), S(22, 4)]),
+    ('Orégano seco', 'sobres', ('Sobre', 10, 'g'), 3, [I(46, 8, 380, 'Familia Torres Medina'), S(15, 2)]),
 ]
 
 # ---------- Salud ----------
@@ -262,19 +268,36 @@ ROPERIA = [
 # Tallas de ejemplo (nombres inventados: los reales los ingresa el hogar desde la app)
 # (nombre, casa, polo, pantalon, calzado (vacio = no requiere), nota)
 RESIDENTES = [
-    ('Mateo', 'Angelitos', 'S', '28', '', 'Pantalón de buzo'),
-    ('Thiago', 'Angelitos', 'M', '30', '', 'Pantalón de buzo'),
-    ('Lucas', 'Angelitos', 'L', '32', '', ''),
-    ('Diego', 'Angelitos', 'M', '30', '39', ''),
-    ('Samuel', 'Angelitos', 'S', '28', '37', 'Prefiere overol; botines de caña alta'),
-    ('Andrés', 'Franciscos', 'M', '30', '39', ''),
-    ('Bruno', 'Franciscos', 'M', '28', '40', ''),
-    ('Carlos', 'Franciscos', 'L', '32', '40', ''),
-    ('Daniel', 'Franciscos', 'L', '32', '40', ''),
-    ('Esteban', 'Josefinos', 'L', '32', '42', ''),
-    ('Felipe', 'Josefinos', 'L', '34', '43', ''),
-    ('Hugo', 'Josefinos', 'M', '30', '40', ''),
+    ('Mateo', 'Angelitos', 'S', '28', 'buzo', '', '', ''),
+    ('Thiago', 'Angelitos', 'M', '30', 'buzo', '', '', ''),
+    ('Lucas', 'Angelitos', 'L', '32', 'buzo', '', '', ''),
+    ('Diego', 'Angelitos', 'M', '30', 'buzo', '39', '', ''),
+    ('Samuel', 'Angelitos', 'S', '28', 'overol', '37', 'botines de caña alta', ''),
+    ('Andrés', 'Franciscos', 'M', '30', '', '39', '', ''),
+    ('Bruno', 'Franciscos', 'M', '28', '', '40', '', ''),
+    ('Carlos', 'Franciscos', 'L', '32', '', '40', '', ''),
+    ('Daniel', 'Franciscos', 'L', '32', '', '40', '', ''),
+    ('Esteban', 'Josefinos', 'L', '32', '', '42', '', ''),
+    ('Felipe', 'Josefinos', 'L', '34', '', '43', '', ''),
+    ('Hugo', 'Josefinos', 'M', '30', '', '40', '', ''),
 ]
+
+SUBCATEGORIA = {
+    **dict.fromkeys(['Arroz', 'Chuño', 'Fideos tallarín Don Vittorio', 'Azúcar rubia', 'Lenteja', 'Quinua'], 'secos'),
+    **dict.fromkeys(['Avena tradicional', 'Cocoa', 'Mates filtrantes de manzanilla'], 'desayunos'),
+    **dict.fromkeys(['Leche evaporada Gloria', 'Leche Pura Vida', 'Huevos', 'Queso fresco'], 'lacteos'),
+    **dict.fromkeys(['Filete de atún', 'Aceite vegetal', 'Salsa de tomate'], 'conservas'),
+    **dict.fromkeys(['Sal yodada', 'Comino molido', 'Orégano seco'], 'condimentos'),
+    **dict.fromkeys(['Papa', 'Tomate', 'Pollo', 'Pan', 'Manzana'], 'frescos'),
+    **dict.fromkeys(['Ácido valproico 250 mg/5 ml', 'Amitriptilina 25 mg', 'Aripiprazol 15 mg', 'Carbamazepina 200 mg', 'Clonazepam 2 mg',
+                     'Fluoxetina 20 mg', 'Lactulosa 3.3 g/5 ml', 'Levetiracetam 1000 mg', 'Sulpirida 200 mg', 'Valproato de sodio 500 mg'], 'medicamentos'),
+    **dict.fromkeys(['Cloruro de sodio 0.9%', 'Gasa estéril 10 x 10 cm', 'Guantes quirúrgicos 7 1/2', 'Lidocaína gel 2%', 'Paracetamol 500 mg',
+                     'Suero oral Suerox', 'Alcohol 70°'], 'farmacia'),
+    **dict.fromkeys(['Pañales para adulto talla M', 'Pañales para adulto talla G', 'Guantes de látex talla M', 'Pañitos húmedos'], 'frecuente'),
+    **dict.fromkeys(['Pasta dental Colgate', 'Cepillo dental suave', 'Prestobarba', 'Colonia', 'Talco para pies', 'Shampoo anticaspa',
+                     'Papel higiénico', 'Hisopos', 'Jabón líquido', 'Desodorante', 'Peine', 'Jabón de tocador'], 'corporal'),
+    **dict.fromkeys(['Bloqueador solar 100 UV', 'Repelente para mosquitos', 'Crema para el cuerpo', 'Crema para las manos'], 'piel'),
+}
 
 # ---------- Merchandising ----------
 # (datos del producto para la API, movimientos)
@@ -381,7 +404,8 @@ class Command(BaseCommand):
         eventos = []
         for categoria, lista in (('Alimentos', ALIMENTOS), ('Salud', SALUD), ('Higiene', HIGIENE), ('Limpieza', LIMPIEZA)):
             for nombre, unidad, envase, minimo, movs in lista:
-                datos = {'categoria': categoria, 'nombre': nombre, 'unidad': unidad, 'stock_minimo': minimo}
+                datos = {'categoria': categoria, 'nombre': nombre, 'unidad': unidad, 'stock_minimo': minimo,
+                         'subcategoria': SUBCATEGORIA.get(nombre)}
                 if envase:
                     datos.update(envase=envase[0], contenido=envase[1], medida=envase[2])
                 eventos += self._crear(datos, movs, merch=False)
@@ -389,9 +413,10 @@ class Command(BaseCommand):
             nombre = f"{categorias.PRENDAS[prenda]} talla {talla} {detalle}".strip()
             eventos += self._crear({'categoria': 'Ropería', 'nombre': nombre, 'prenda': prenda, 'talla': talla, 'detalle': detalle,
                                     'stock_minimo': minimo}, movs, merch=False)
-        hechos = sum(1 for n, casa, polo, pantalon, calzado, nota in RESIDENTES
-                     if self._post(ResidentesListCreateView, '/api/residentes/', {'nombre': n, 'casa': casa, 'polo': polo, 'pantalon': pantalon,
-                                                                                    'calzado': calzado, 'nota': nota}, saltar_repetido=True))
+        hechos = sum(1 for n, casa, polo, pantalon, pantalon_tipo, calzado, calzado_tipo, nota in RESIDENTES
+                     if self._post(ResidentesListCreateView, '/api/residentes/', {
+                         'nombre': n, 'casa': casa, 'polo': polo, 'pantalon': pantalon, 'pantalonTipo': pantalon_tipo,
+                         'calzado': calzado, 'calzadoTipo': calzado_tipo, 'nota': nota}, saltar_repetido=True))
         self.stdout.write(f'Tallas: {hechos} nuevos')
         for datos, movs in MERCH:
             eventos += self._crear({'categoria': 'Merchandising', **datos}, movs, merch=True)

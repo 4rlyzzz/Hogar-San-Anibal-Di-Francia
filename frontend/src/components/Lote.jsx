@@ -661,7 +661,7 @@ function textoMerchFila(x, tipo) {
   const nombre = campo => personaDeItem(x, campo) || x[`${campo}Dicho`] || '';
   return textoFilaMerch({
     esIngreso, proveedor: nombre('proveedor'), comprador: nombre('comprador'), costo: x.costo, precio: x.precio,
-    cantidad: x.cantidad, medio: nombreMedio(x.medioPago), taller: x.taller,
+    cantidad: x.cantidad, medio: nombreMedio(x.medioPago), taller: x.taller, igv: x.igv,
   });
 }
 
@@ -790,7 +790,7 @@ function ConfirmarLote({ modal, onVolver }) {
     x.para.length ? `Para ${textoPara(x)}` : '',
     x.observaciones,
   ].filter(Boolean).join(' · ');
-  const ventas = redondear(salidasDe(lote).reduce((s, x) => s + (x.precio != null && x.cantidad ? totalVenta(x.precio, x.cantidad) : 0), 0));
+  const ventas = redondear(salidasDe(lote).reduce((s, x) => s + (x.precio != null && x.cantidad ? totalVenta(x.precio, x.cantidad, x.igv) : 0), 0));
   const tituloRevisa = { Ingreso: 'Revisa el ingreso', Salida: 'Revisa la salida', Mezcla: 'Revisa ingresos y salidas' }[tipo];
   const confirmar = { Ingreso: 'Confirmar ingreso', Salida: 'Confirmar salida', Mezcla: 'Confirmar todo' }[tipo];
 
@@ -851,8 +851,34 @@ function merchInicial(x) {
   });
   return {
     vence: x.vence, loteCodigo: x.loteCodigo, costo: x.costo, taller: x.taller, costoMateriales: x.costoMateriales,
-    precio: x.precio, medioPago: x.medioPago, comprobanteTipo: x.comprobanteTipo, comprobanteNumero: x.comprobanteNumero,
+    precio: x.precio, igv: x.igv, medioPago: x.medioPago, comprobanteTipo: x.comprobanteTipo, comprobanteNumero: x.comprobanteNumero,
     proveedor: persona('proveedor'), comprador: persona('comprador'),
+  };
+}
+
+function conBorrador(x, b, actividades) {
+  const donador = donadorInicial(x, actividades);
+  const merch = merchInicial(x);
+  if (!b) return { donador, merch, vence: x.vence, para: x.para, observaciones: x.observaciones };
+  const texto = campo => (typeof b[campo] === 'string' ? b[campo] : undefined);
+  const numero = campo => (texto(campo) ? Number(texto(campo).replace(',', '.')) : null);
+  const persona = tipo => ({ valor: texto(tipo) ?? '', nombre: texto(`${tipo}-nombre`) ?? '', telefono: texto(`${tipo}-telefono`) ?? '' });
+  const para = [].concat(b.para ?? []).filter(n => n && n !== 'otro');
+  if ([].concat(b.para ?? []).includes('otro') && texto('para-otro')) para.push(texto('para-otro'));
+  return {
+    donador: {
+      donador: texto('donador') ?? '', actividad: texto('actividad') ?? '', 'actividad-otra': texto('actividad-otra') ?? '',
+      'donador-nombre': texto('donador-nombre') ?? '', 'donador-telefono': texto('donador-telefono') ?? '',
+    },
+    merch: {
+      ...merch, loteCodigo: texto('lote-codigo') ?? '', costo: numero('costo'), taller: texto('taller') ?? '', costoMateriales: numero('costo-materiales'),
+      precio: numero('precio') ?? merch.precio, igv: b.igv === 'si', medioPago: texto('medio-pago') ?? '',
+      comprobanteTipo: texto('comprobante-tipo') ?? '', comprobanteNumero: texto('comprobante-numero') ?? '',
+      proveedor: persona('proveedor'), comprador: persona('comprador'),
+    },
+    vence: b['sin-vencimiento'] ? null : texto('vencimiento') || (x.vence ?? undefined),
+    para,
+    observaciones: texto('observaciones') ?? '',
   };
 }
 
@@ -954,14 +980,16 @@ function ElegirProducto({ clave, onElegir, x, esSalida }) {
 export function ModalLoteItem({ modal }) {
   const f = useFormulario();
   const x = estado.lote?.items.find(i => i.id === modal.itemId);
+  const b = modal.borrador;
   const [clave, setClave] = useState(() => {
+    if (b?.producto && (b.producto === 'nuevo' ? x?.productoNuevo : productoPorClave(b.producto))) return b.producto;
     if (x?.productoNuevo) return 'nuevo';
     return x?.productoId != null ? claveProducto(x.categoria, x.productoId) : '';
   });
   const elegido = clave === 'nuevo' && x?.productoNuevo ? { item: x.productoNuevo, categoria: x.categoria, nuevo: true } : productoPorClave(clave);
   const decimales = elegido ? decimalesDe(elegido.item.unidad) : 2;
   const merch = Boolean(elegido && esMerch(elegido.categoria));
-  const [cantidad, setCantidad] = useState(x?.cantidad != null ? String(x.cantidad) : '');
+  const [cantidad, setCantidad] = useState(() => (typeof b?.cantidad === 'string' ? b.cantidad : x?.cantidad != null ? String(x.cantidad) : ''));
 
   // al cambiar de producto, corrige los decimales de lo escrito
   useEffect(() => {
@@ -973,6 +1001,7 @@ export function ModalLoteItem({ modal }) {
   // cada fila con su tipo (la lista puede tener ingresos y salidas)
   const esIngreso = esIngresoItem(x);
   const actividades = opcionesActividad();
+  const inicial = conBorrador(x, b, actividades);
 
   const dudas = x.dudas.map(c => productoPorClave(c)?.item.nombre).filter(Boolean);
 
@@ -1023,19 +1052,19 @@ export function ModalLoteItem({ modal }) {
               <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" defaultValue={x.cantidad ?? ''} autoFocus={Boolean(elegido)} onAviso={f.setError} onInput={e => setCantidad(e.target.value)} />
               {elegido && !esIngreso && <small>Se pueden usar {disponible(elegido.item)}</small>}
             </div>
-            {esIngreso && !merch && llevaVence(elegido?.categoria) && <CampoVencimiento inicial={x.vence} />}
-            {esIngreso && merch && <CampoVenceMerch key={clave} item={elegido.item} inicial={x.vence} />}
+            {esIngreso && !merch && llevaVence(elegido?.categoria) && <CampoVencimiento inicial={inicial.vence} />}
+            {esIngreso && merch && <CampoVenceMerch key={clave} item={elegido.item} inicial={inicial.vence} />}
           </div>
 
-          {merch && esIngreso && <CamposIngresoMerch key={clave} item={elegido.item} inicial={merchInicial(x)} onAviso={f.setError} />}
-          {merch && !esIngreso && <CamposSalidaMerch key={clave} item={elegido.item} cantidad={cantidad} inicial={merchInicial(x)} onAviso={f.setError} />}
+          {merch && esIngreso && <CamposIngresoMerch key={clave} item={elegido.item} inicial={inicial.merch} onAviso={f.setError} />}
+          {merch && !esIngreso && <CamposSalidaMerch key={clave} item={elegido.item} cantidad={cantidad} inicial={inicial.merch} onAviso={f.setError} />}
           {esIngreso && !merch && (
             <>
-              <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={donadorInicial(x, actividades)} />
+              <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={inicial.donador} />
             </>
           )}
-          {!esIngreso && llevaPara(elegido?.categoria) && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={x.para} textos={elegido.categoria === 'Ropería' ? 'roperia' : 'salud'} />}
-          <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={x.observaciones} />
+          {!esIngreso && llevaPara(elegido?.categoria) && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={inicial.para} textos={elegido.categoria === 'Ropería' ? 'roperia' : 'salud'} />}
+          <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={inicial.observaciones} />
 
           <MensajeError texto={f.error} />
         </div>

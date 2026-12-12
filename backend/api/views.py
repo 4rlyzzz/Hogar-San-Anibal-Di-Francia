@@ -283,6 +283,11 @@ class InventarioListCreateView(APIView):
             'unidos': datos.get('unidos', [])
         }
 
+        try:
+            doc_data['subcategoria'] = categorias.subcategoria(categoria, datos.get('subcategoria'))
+        except ValueError as e:
+            return Response({'error': str(e)}, status=400)
+
         if categoria == 'roperia':
             # la prenda y su talla; el nombre sale de ellas ("Polo talla M"), asi Tallas las encuentra
             try:
@@ -383,7 +388,13 @@ class InventarioDetailView(APIView):
 
         def cambiar(doc):
             if not merch.es_merch(doc):
-                return doc_data
+                if 'subcategoria' not in request.data:
+                    return doc_data
+                try:
+                    sub = categorias.subcategoria(grupo_categoria(doc.get('categoria')), request.data['subcategoria'])
+                except ValueError as e:
+                    raise DatoInvalido(str(e))
+                return {**doc_data, 'subcategoria': sub}
             try:
                 return {**doc_data, **merch.cambios_producto(doc, request.data)}
             except merch.DatoInvalido as e:
@@ -732,6 +743,7 @@ class CambiarUsuarioView(APIView):
 # Con esto la app calcula que prendas faltan o sobran (y que pedir en donaciones).
 # Los nombres los ingresa el hogar desde la app: nunca van en el codigo.
 LARGO_TALLA = categorias.LARGO_TALLA
+LARGO_TIPO = 30
 
 
 def _residente_desde(datos):
@@ -744,8 +756,10 @@ def _residente_desde(datos):
         'casa': nombre_propio(categorias.texto(datos.get('casa'), 30)),
         'polo': talla('polo'),
         'pantalon': talla('pantalon'),
+        'pantalonTipo': categorias.texto(datos.get('pantalonTipo'), LARGO_TIPO).lower(),
         # vacio = no usa (o no requiere) esa prenda
         'calzado': talla('calzado'),
+        'calzadoTipo': categorias.texto(datos.get('calzadoTipo'), LARGO_TIPO).lower(),
         'nota': categorias.texto(datos.get('nota'), 100),
     }
     if not doc['nombre']:

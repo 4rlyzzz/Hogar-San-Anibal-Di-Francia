@@ -245,7 +245,7 @@ def _salida(producto, datos):
     extra = _merch(merch.extra_salida, producto, datos, cantidad) if merch.es_merch(producto) else {}
     usados = _descontar(_plan(producto, cantidad))
     producto['cantidad'] = _redondear(float(producto.get('cantidad') or 0) - cantidad)
-    para = [] if extra else [_texto(n, 30) for n in (datos.get('para') or []) if isinstance(n, str) and n.strip()][:20]
+    para = [] if extra else [_texto(n, 100) for n in (datos.get('para') or []) if isinstance(n, str) and n.strip()][:20]
     movimiento = {'movimiento': 'Salida', 'cantidad': cantidad, 'para': para, 'lotes': usados, **extra}
     return movimiento, {'delta': -cantidad, 'usados': usados, 'lote_nuevo': None}
 
@@ -324,6 +324,7 @@ def _documento_movimiento(producto, movimiento, datos, request, momento):
         'observaciones': _texto(datos.get('observaciones'), 200),
         'saldo': producto['cantidad'],
         **({'tipoMerch': producto.get('tipoMerch'), 'subcategoria': producto.get('subcategoria')} if merch.es_merch(producto) else {}),
+        **({'subcategoria': producto['subcategoria']} if not merch.es_merch(producto) and producto.get('subcategoria') else {}),
         **movimiento,
     }
 
@@ -379,6 +380,8 @@ class RegistrarMovimientoView(APIView):
 def _misma_presentacion(a, b):
     igual = lambda x, y: str(x if x is not None else '').lower() == str(y if y is not None else '').lower()
     campos = ('unidad', 'contenido', 'medida') + (('tipoMerch', 'subcategoria', 'talla') if merch.es_merch(a) else ())
+    if categorias.grupo(a.get('categoria')) == 'roperia':
+        campos += ('prenda', 'talla')
     return all(igual(a.get(c), b.get(c)) for c in campos) and _categoria(a) == _categoria(b)
 
 
@@ -401,7 +404,8 @@ class UnirProductosView(APIView):
 
         def sumar(destino):
             if not _misma_presentacion(origen, destino):
-                raise Rechazo('Solo se pueden unir productos con la misma presentación')
+                que = 'prenda y talla' if categorias.grupo(origen.get('categoria')) == 'roperia' else 'presentación'
+                raise Rechazo(f'Solo se pueden unir productos con la misma {que}')
             lotes = [copy.deepcopy(l) for l in _con_stock(origen)]
             agregado.update(lotes=[l['id'] for l in lotes], cantidad=float(origen.get('cantidad') or 0),
                             nombres=[origen.get('nombre'), *(origen.get('unidos') or [])])

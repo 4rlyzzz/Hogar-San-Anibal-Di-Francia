@@ -3,7 +3,7 @@ import { disponible, cantidadVencida, diasHasta } from './comunes.js';
 import { lotesCon, estaVencido, diasDesde } from './lotes.js';
 
 export function inventarioVacio() {
-  return { vencimiento: 'Todos', lleva: 'Todos', stock: 'Todos', unidad: 'Todos', orden: 'nombre' };
+  return { subcategoria: 'Todos', vencimiento: 'Todos', lleva: 'Todos', stock: 'Todos', unidad: 'Todos', orden: 'nombre' };
 }
 
 export const opcionesVence = [
@@ -37,7 +37,10 @@ function estadoStock(item) {
   return 'normal';
 }
 
+export const subcategoriaDe = item => item.subcategoria || 'sin';
+
 function pasaFiltros(item, f) {
+  if (f.subcategoria && f.subcategoria !== 'Todos' && subcategoriaDe(item) !== f.subcategoria) return false;
   if (f.vencimiento === 'vencido' && !cantidadVencida(item)) return false;
   if (f.vencimiento === 'sinFecha' && diasSinFecha(item) < 0) return false;
   if (['7', '15', '30'].includes(f.vencimiento) && proximoVence(item) > Number(f.vencimiento)) return false;

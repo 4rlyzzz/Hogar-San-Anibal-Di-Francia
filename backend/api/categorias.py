@@ -23,6 +23,16 @@ PRENDAS = {'polo': 'Polo', 'pantalon': 'Pantalón', 'calzado': 'Calzado', 'otro'
 LARGO_TALLA = 12
 LARGO_DETALLE = 40
 
+SUBCATEGORIAS = {
+    'alimentos': {
+        'secos': 'Secos', 'desayunos': 'Desayunos y cereales', 'lacteos': 'Lácteos y huevos',
+        'conservas': 'Conservas', 'condimentos': 'Condimentos',
+        'frescos': 'Frescos',
+    },
+    'higiene': {'frecuente': 'Mayor frecuencia', 'corporal': 'Higiene corporal', 'piel': 'Cuidado de la piel'},
+    'salud': {'medicamentos': 'Medicamentos', 'farmacia': 'Farmacia'},
+}
+
 
 def grupo(categoria):
     """'Ropería', 'roperia', 'ROPERIA' -> 'roperia'. Lo desconocido va a Alimentos (como antes)."""
@@ -34,6 +44,15 @@ def grupo(categoria):
 def nombre(producto):
     """El nombre del inventario de un producto: 'Ropería'."""
     return NOMBRES[grupo(producto.get('categoria'))]
+
+
+def subcategoria(categoria, valor):
+    if valor in (None, ''):
+        return None
+    opciones = SUBCATEGORIAS.get(categoria, {})
+    if valor not in opciones:
+        raise ValueError('Elige la subcategoría de la lista')
+    return valor
 
 
 def texto(valor, maximo):

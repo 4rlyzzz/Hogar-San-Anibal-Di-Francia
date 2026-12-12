@@ -1,8 +1,8 @@
 // piezas de los formularios de las ventanas
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { largos } from '../validacion.js';
 import { estado } from '../estado.js';
-import { cerrarModal, intentar, Invalido } from '../acciones.js';
+import { cerrarModal, intentar, Invalido, anotarBorrador } from '../acciones.js';
 import { textoPresentacion } from '../logica/comunes.js';
 import { textoMerch, textoTipo } from '../logica/merch.js';
 import { Desplegable } from './Desplegable.jsx';
@@ -15,6 +15,33 @@ export function useFormulario() {
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
   const formulario = useRef(null);
+  const ventana = useRef(estado.modal);
+
+  useLayoutEffect(() => {
+    const borrador = ventana.current?.borrador;
+    if (borrador) devolverTextos(formulario.current, borrador);
+  }, []);
+
+  useEffect(() => {
+    const form = formulario.current;
+    const destino = ventana.current;
+    if (!form || !destino) return;
+    let pendiente = null;
+    const anotar = () => {
+      clearTimeout(pendiente);
+      pendiente = setTimeout(() => {
+        if (!form.isConnected) return;
+        destino.borrador = valoresDe(form, { sinClaves: true });
+        anotarBorrador();
+      }, 0);
+    };
+    const eventos = ['input', 'change', 'click'];
+    eventos.forEach(e => form.addEventListener(e, anotar));
+    return () => {
+      clearTimeout(pendiente);
+      eventos.forEach(e => form.removeEventListener(e, anotar));
+    };
+  }, []);
 
   function mostrar(resultado) {
     formulario.current?.querySelectorAll('[aria-invalid]').forEach(e => e.removeAttribute('aria-invalid'));
@@ -58,13 +85,26 @@ export function useFormulario() {
 
 // valores del formulario como { name: valor }
 // si un name se repite (desplegable de varios), queda una lista
-export function valoresDe(formulario) {
+export function valoresDe(formulario, { sinClaves = false } = {}) {
   const valores = {};
   for (const [campo, valor] of new FormData(formulario)) {
+    if (sinClaves && formulario.elements[campo]?.type === 'password') continue;
     if (!(campo in valores)) valores[campo] = valor;
     else valores[campo] = [].concat(valores[campo], valor);
   }
   return valores;
+}
+
+const camposDeTexto = ['text', 'date', 'tel', 'email', 'number', 'search', 'textarea'];
+function devolverTextos(formulario, borrador) {
+  if (!formulario) return;
+  for (const campo of formulario.elements) {
+    if (!campo.name || !camposDeTexto.includes(campo.type) || !(campo.name in borrador)) continue;
+    const valor = borrador[campo.name];
+    if (typeof valor !== 'string' || campo.value === valor) continue;
+    campo.value = valor;
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+  }
 }
 
 // borra lo que no es numero y corta los decimales de mas

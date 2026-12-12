@@ -3980,6 +3980,13 @@ button.uf-usuario:hover b {
   gap: 18px;
 }
 
+.falta-tipos {
+  display: block;
+  color: #6f7e79;
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .falta-fila {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1.4fr;
@@ -3993,7 +4000,7 @@ button.uf-usuario:hover b {
 
 .tallas-fila {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 70px 90px 100px 1.4fr;
+  grid-template-columns: 1.4fr 1fr 60px 1fr 1fr 1.2fr;
   gap: 12px;
   align-items: center;
   padding: 12px 20px;

@@ -232,7 +232,7 @@
       "tipo_movimiento": "ingreso",
       "movimiento": "Ingreso",
       "insumo": "Pañales",
-      "categoria": "Salud",
+      "categoria": "Higiene",
       "cantidad": 20.0,
       "unidad": "unidades",
       "fecha": "27 oct 21:52",
@@ -251,7 +251,8 @@
       "corrige": null,
       "loteId": 1793155964635,
       "vence": "2027-01-13",
-      "lotes": null
+      "lotes": null,
+      "subcategoria": "frecuente"
     },
     {
       "_id": "8d242747bbfbe1fdf7f2be00cd0033ad",
@@ -340,7 +341,8 @@
       "_id": "8d242747bbfbe1fdf7f2be00cd004e2a",
       "tipo": "producto",
       "nombre": "Pasta Dental 1",
-      "categoria": "salud",
+      "categoria": "higiene",
+      "subcategoria": "corporal",
       "cantidad": 10,
       "unidad": "tubos",
       "stock_minimo": 15,
@@ -370,7 +372,7 @@
       "tipo_movimiento": "ingreso",
       "movimiento": "Ingreso",
       "insumo": "Pasta Dental 1",
-      "categoria": "Salud",
+      "categoria": "Higiene",
       "cantidad": 20.0,
       "unidad": "tubos",
       "fecha": "27 oct 21:56",
@@ -389,7 +391,8 @@
       "corrige": null,
       "loteId": 1793156196561,
       "vence": "2027-04-21",
-      "lotes": null
+      "lotes": null,
+      "subcategoria": "corporal"
     },
     {
       "_id": "8d242747bbfbe1fdf7f2be00cd0061a9",
@@ -398,7 +401,7 @@
       "tipo_movimiento": "salida",
       "movimiento": "Salida",
       "insumo": "Pasta Dental 1",
-      "categoria": "Salud",
+      "categoria": "Higiene",
       "cantidad": 5.0,
       "unidad": "tubos",
       "fecha": "27 oct 22:07",
@@ -425,7 +428,8 @@
           "ingreso": "27 oct",
           "cantidad": 5
         }
-      ]
+      ],
+      "subcategoria": "corporal"
     },
     {
       "_id": "8d242747bbfbe1fdf7f2be00cd006dc0",
@@ -434,7 +438,7 @@
       "tipo_movimiento": "ingreso",
       "movimiento": "Ingreso",
       "insumo": "Pasta Dental 1",
-      "categoria": "Salud",
+      "categoria": "Higiene",
       "cantidad": 5.0,
       "unidad": "tubos",
       "fecha": "27 oct 22:08",
@@ -453,7 +457,8 @@
       "corrige": null,
       "loteId": 1793156881077,
       "vence": "2027-03-10",
-      "lotes": null
+      "lotes": null,
+      "subcategoria": "corporal"
     },
     {
       "_id": "8d242747bbfbe1fdf7f2be00cd006fcd",
@@ -596,7 +601,7 @@
       "tipo_movimiento": "salida",
       "movimiento": "Salida",
       "insumo": "Pasta Dental 1",
-      "categoria": "Salud",
+      "categoria": "Higiene",
       "cantidad": 10.0,
       "unidad": "tubos",
       "fecha": "27 oct 22:23",
@@ -626,7 +631,8 @@
           "ingreso": "27 oct",
           "cantidad": 5
         }
-      ]
+      ],
+      "subcategoria": "corporal"
     },
     {
       "_id": "8d242747bbfbe1fdf7f2be00cd009b75",
@@ -716,7 +722,8 @@
       "_id": "ec069330cb9ecfbfdbe06a68170088b0",
       "tipo": "producto",
       "nombre": "Pañales",
-      "categoria": "salud",
+      "categoria": "higiene",
+      "subcategoria": "frecuente",
       "cantidad": 50,
       "unidad": "unidades",
       "stock_minimo": 25,
@@ -746,7 +753,7 @@
       "tipo_movimiento": "ingreso",
       "movimiento": "Ingreso",
       "insumo": "Pañales",
-      "categoria": "Salud",
+      "categoria": "Higiene",
       "cantidad": 50,
       "unidad": "unidades",
       "fecha": "27 oct 11:25",
@@ -760,7 +767,8 @@
       "saldo": 50,
       "inicial": true,
       "loteId": 1793118353747,
-      "vence": "2027-01-30"
+      "vence": "2027-01-30",
+      "subcategoria": "frecuente"
     },
     {
       "_id": "ec069330cb9ecfbfdbe06a6817009554",
@@ -819,7 +827,7 @@
       "tipo_movimiento": "salida",
       "movimiento": "Salida",
       "insumo": "Pañales",
-      "categoria": "Salud",
+      "categoria": "Higiene",
       "cantidad": 20,
       "unidad": "unidades",
       "fecha": "27 oct 11:49",
@@ -837,7 +845,8 @@
           "ingreso": "27 oct",
           "cantidad": 20
         }
-      ]
+      ],
+      "subcategoria": "frecuente"
     }
   ]
 }

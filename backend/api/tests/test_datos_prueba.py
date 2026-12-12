@@ -8,6 +8,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from api import categorias
 from api.management.commands import datos_prueba as dp
 
 from .base import PruebaAPI
@@ -41,6 +42,10 @@ class DatosPruebaTests(PruebaAPI):
         self.assertEqual(len(self.couch.todos('proveedor')), len(dp.PROVEEDORES))
         self.assertEqual(len(self.couch.todos('comprador')), len(dp.COMPRADORES))
         self.assertEqual(len(self.couch.todos('residente')), len(dp.RESIDENTES))
+        for p in productos:
+            if p['categoria'] in categorias.SUBCATEGORIAS:
+                self.assertIn(p.get('subcategoria'), categorias.SUBCATEGORIAS[p['categoria']], p['nombre'])
+        self.assertEqual(set(dp.SUBCATEGORIA) - {p['nombre'] for p in productos}, set())
         # las prendas se llaman por su talla (asi Ropería > Tallas las encuentra)
         self.assertIn('Polo talla M', {p['nombre'] for p in productos})
 

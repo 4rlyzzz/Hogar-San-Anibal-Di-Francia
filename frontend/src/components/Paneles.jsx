@@ -12,6 +12,7 @@ import { personas, movimientosDePersona, montoDe, tiposDe } from '../logica/pers
 import {
   nombreCategoria, colorVencimiento, textoCambio, textoStock, textoPresentacion, textoTotal, disponible, stockAntes,
   movimientosEntre, iniciales, fechaDe, fechaLarga, textoFecha, tiempoRelativo, mismoId, textoPara,
+  subcategoriasInventario, nombreSubcategoria,
 } from '../logica/comunes.js';
 import { fechaVence } from '../logica/lotes.js';
 import { problemasDe, coloresPrioridad, orden, grupos } from '../logica/alertas.js';
@@ -108,6 +109,11 @@ function DatosMerch({ item }) {
   );
 }
 
+function textoInventario(item, categoria) {
+  if (!subcategoriasInventario(categoria).length) return nombreCategoria(categoria);
+  return `${nombreCategoria(categoria)} · ${nombreSubcategoria(categoria, item.subcategoria) || 'Sin subcategoría'}`;
+}
+
 export function PanelProducto({ modal }) {
   useEstado();
   const { item, categoria } = modal;
@@ -124,7 +130,7 @@ export function PanelProducto({ modal }) {
           <span className={`tarjeta-codigo ${colorVencimiento(item)}`}>{item.codigo}</span>
           <div>
             <div className="modal-titulo">{item.nombre}</div>
-            <div className="modal-sub">{merch ? `${nombreCategoria(categoria)} · ${textoTipo(item)}` : nombreCategoria(categoria)}</div>
+            <div className="modal-sub">{merch ? `${nombreCategoria(categoria)} · ${textoTipo(item)}` : textoInventario(item, categoria)}</div>
           </div>
           <Cerrar />
         </div>
@@ -154,7 +160,7 @@ export function PanelProducto({ modal }) {
             </button>
           ) : (
             <button className="btn btn-blanco btn-contar" data-accion="editar-minimo" onClick={() => abrirEditarMinimo(categoria, item.id)}>
-              <IconoEditar /> Editar stock mínimo
+              <IconoEditar /> {subcategoriasInventario(categoria).length ? 'Editar stock mínimo y subcategoría' : 'Editar stock mínimo'}
             </button>
           )}
 
@@ -195,12 +201,12 @@ export function PanelProducto({ modal }) {
 // nombre visible de cada campo
 const etiquetasMovimiento = {
   responsable: 'Responsable', donador: 'Donado por', actividad: 'Actividad', para: 'Para (niño/a)', motivo: 'Motivo', nota: 'Detalle',
-  proveedor: 'Proveedor', taller: 'Elaborado por', comprador: 'Comprador', costoUnitario: 'Costo unitario', costoTotal: 'Costo total',
-  costoMateriales: 'Costo de materiales', precioUnitario: 'Precio unitario', total: 'Total', medioPago: 'Medio de pago',
+  proveedor: 'Proveedor', taller: 'Elaborado por', comprador: 'Comprador', costoUnitario: 'Costo de compra c/u', costoTotal: 'Costo de compra total',
+  costoMateriales: 'Costo de materiales', precioUnitario: 'Precio de venta c/u', subtotal: 'Subtotal', montoIgv: 'IGV (18%)', total: 'Total', medioPago: 'Medio de pago',
   comprobanteTipo: 'Comprobante', loteCodigo: 'Lote del fabricante',
   observaciones: 'Observaciones', lote: 'Lote', vence: 'Vence', lotes: 'Salió de', insumoOriginal: 'Se registró como',
 };
-const enSoles = new Set(['costoUnitario', 'costoTotal', 'costoMateriales', 'precioUnitario', 'total']);
+const enSoles = new Set(['costoUnitario', 'costoTotal', 'costoMateriales', 'precioUnitario', 'subtotal', 'montoIgv', 'total']);
 
 // campos que necesitan formato
 function textoCampo(campo, valor, fila) {
@@ -218,7 +224,8 @@ function DatosMovimiento({ fila }) {
   // no muestra listas vacias
   const filas = Object.keys(etiquetasMovimiento)
     .map(campo => [campo, fila[campo]])
-    .filter(([, valor]) => valor !== '' && valor != null && !(Array.isArray(valor) && !valor.length));
+    .filter(([, valor]) => valor !== '' && valor != null && !(Array.isArray(valor) && !valor.length))
+    .filter(([campo]) => fila.igv || (campo !== 'subtotal' && campo !== 'montoIgv'));
   if (filas.length === 0) return null;
   return (
     <dl className="mov-datos">

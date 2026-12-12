@@ -23,6 +23,16 @@ export function nombrePrenda({ prenda, talla, detalle = '' }) {
 
 export const unidadPrenda = prenda => (prenda === 'calzado' ? 'pares' : 'unidades');
 
+export const tiposPantalon = ['buzo', 'jean', 'overol', 'short'];
+export const tiposCalzado = ['zapatillas', 'zapatos', 'botines', 'botines de caña alta', 'sandalias'];
+const tipoNormal = t => limpio(t).toLowerCase();
+
+export const nombreConGrupo = r => (r.casa ? `${r.nombre} (${r.casa})` : r.nombre);
+
+export function textoTalla(talla, tipo) {
+  return [talla, talla && tipo].filter(Boolean).join(' · ');
+}
+
 // residente como lo usa la pantalla
 export function residenteDesdeDoc(doc) {
   return {
@@ -32,7 +42,9 @@ export function residenteDesdeDoc(doc) {
     casa: doc.casa || '',
     polo: tallaNormal(doc.polo),
     pantalon: tallaNormal(doc.pantalon),
+    pantalonTipo: tipoNormal(doc.pantalonTipo),
     calzado: tallaNormal(doc.calzado),
+    calzadoTipo: tipoNormal(doc.calzadoTipo),
     nota: doc.nota || '',
   };
 }
@@ -59,7 +71,7 @@ export function necesidades(residentes, productos) {
   return prendasConTalla.map(([prenda, titulo]) => {
     const tallas = new Map();
     const fila = talla => {
-      if (!tallas.has(talla)) tallas.set(talla, { talla, usan: 0, quienes: [], hay: 0 });
+      if (!tallas.has(talla)) tallas.set(talla, { talla, usan: 0, quienes: [], tipos: {}, hay: 0 });
       return tallas.get(talla);
     };
     for (const r of residentes) {
@@ -67,7 +79,9 @@ export function necesidades(residentes, productos) {
       if (!talla) continue;
       const f = fila(talla);
       f.usan++;
-      f.quienes.push(r.nombre);
+      const tipo = tipoNormal(r[`${prenda}Tipo`]);
+      f.quienes.push(tipo ? `${r.nombre} (${tipo})` : r.nombre);
+      if (tipo) f.tipos[tipo] = (f.tipos[tipo] ?? 0) + 1;
     }
     for (const p of productos) {
       if (p.prenda !== prenda || !tallaNormal(p.talla)) continue;
@@ -83,11 +97,19 @@ export function necesidades(residentes, productos) {
   });
 }
 
+export function textoTipos(tipos) {
+  const lista = Object.entries(tipos ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (lista.length === 1) return lista[0][0];
+  const partes = lista.map(([t, n]) => `${n} ${t}`);
+  return partes.length ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : '';
+}
+
 // lo que hay que pedir: "3 polos talla S, 2 pares de calzado talla 42"
 export function textoPedido(grupos) {
   const nombre = { polo: ['polo', 'polos'], pantalon: ['pantalón', 'pantalones'], calzado: ['par de calzado', 'pares de calzado'] };
   return grupos.flatMap(g => g.filas.filter(f => f.estado === 'falta').map(f => {
     const n = -f.diferencia;
-    return `${n} ${nombre[g.prenda][n === 1 ? 0 : 1]} talla ${f.talla}`;
+    const tipos = textoTipos(f.tipos);
+    return `${n} ${nombre[g.prenda][n === 1 ? 0 : 1]} talla ${f.talla}${tipos ? ` (${tipos})` : ''}`;
   }));
 }

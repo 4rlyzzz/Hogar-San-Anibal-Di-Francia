@@ -58,6 +58,8 @@ function suscribirse(oyente) {
   return () => oyentes.delete(oyente);
 }
 
+export const alRefrescar = suscribirse;
+
 // los componentes que lo usan se vuelven a dibujar en cada refrescar()
 export function useEstado() {
   useSyncExternalStore(suscribirse, () => version);
