@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretarDictado, separarDictado, buscarFecha, corregirNombres, tipoDictado, productoDeNombre, cantidadDeLaIA, desempatarConLocal } from '../src/logica/dictado.js';
+import { interpretarDictado, interpretarMezclado, sugerirProductosDictados, separarDictado, buscarFecha, corregirNombres, tipoDictado, productoDeNombre, cantidadDeLaIA, desempatarConLocal } from '../src/logica/dictado.js';
 
 const productos = [
   { item: { nombre: 'Arroz', unidad: 'kg' }, categoria: 'Alimentos' },
@@ -97,6 +97,76 @@ test('separar y fechas', () => {
   assert.equal(buscarFecha(['vence', 'en', 'marzo'], hoy).iso, '2027-03-31');
   assert.equal(buscarFecha(['vence', '15', '10', '2027'], hoy).iso, '2027-10-15');
   assert.equal(buscarFecha(['arroz'], hoy), null);
+});
+
+test('dictado mixto sin pausas conserva fechas, cantidades y comprador aunque la IA discrepe', () => {
+  const catalogo = [
+    ...productos,
+    { item: { nombre: 'Paracetamol 500 mg', unidad: 'cajas', contenido: 100, medida: 'unidades' }, categoria: 'Salud' },
+    { item: { nombre: 'Pollo', unidad: 'kg' }, categoria: 'Alimentos' },
+    { item: { nombre: 'Polo Hogar talla M Azul', unidad: 'unidades', tipoMerch: 'promocional' }, categoria: 'Merchandising' },
+  ];
+  const colegio = { id: '1', nombre: 'Colegio San José' };
+  const texto = 'ingreso de seis tarros de leche evaporada gloria de 400 G con fecha de vencimiento del 2 de enero del 2027 ingreso de cinco cajas de Paracetamol de 500 g que vence en el 30 de marzo del 2027 salida de 2 kg de pollo   salida de tres frascos de alcohol  y venta de siete Polo hogar talla M azul compradores por colegio San José con yape';
+  const local = interpretarMezclado(texto, catalogo, tipo => ({ tipo, compradores: [colegio], donadores: [colegio] }));
+  const ia = [
+    { producto: 'Pollo', tipo: 'ingreso', cantidad: 2027 },
+    { producto: 'Paracetamol 500 mg', tipo: 'ingreso', cantidad: 5 },
+    { producto: 'Polo Hogar talla M Azul', tipo: 'salida', comprador: 'Otra persona', medio_pago: 'efectivo' },
+  ];
+  for (const filas of [local, sugerirProductosDictados(local, catalogo, ia)]) {
+    assert.deepEqual(filas.map(r => [r.tipo, r.producto.item.nombre, r.cantidad, r.vence]), [
+      ['Ingreso', 'Leche Evaporada Gloria', 6, '2027-01-02'],
+      ['Ingreso', 'Paracetamol 500 mg', 5, '2027-03-30'],
+      ['Salida', 'Pollo', 2, null],
+      ['Salida', 'Alcohol', 3, null],
+      ['Salida', 'Polo Hogar talla M Azul', 7, null],
+    ]);
+    assert.equal(filas[1].presentacion.texto, 'de 500 g');
+    assert.equal(filas[4].comprador, colegio);
+    assert.equal(filas[4].donador, null);
+    assert.equal(filas[4].medioPago, 'yape-plin');
+  }
+});
+
+test('un producto repetido conserva el tipo y la cantidad de cada fragmento', () => {
+  const texto = 'ingreso de 8 kg de arroz vence el 2 de enero del 2027 salida de 3 kg de arroz';
+  const local = interpretarMezclado(texto, productos);
+  const ia = [{ producto: 'Arroz', tipo: 'salida', cantidad: 3 }, { producto: 'Arroz', tipo: 'ingreso', cantidad: 8 }];
+  assert.deepEqual(sugerirProductosDictados(local, productos, ia).map(r => [r.tipo, r.cantidad, r.vence]), [
+    ['Ingreso', 8, '2027-01-02'], ['Salida', 3, null],
+  ]);
+});
+
+test('protege todas las fechas de un bloque y pide revisar fechas distintas para el mismo producto', () => {
+  const filas = interpretarMezclado('ingreso de 2 kilos de arroz vence el 2 de enero del 2027 6 latas de leche vence el 30 de marzo del 2027 4 kilos de avena', productos);
+  assert.deepEqual(filas.map(r => [r.cantidad, r.vence]), [[2, '2027-01-02'], [6, '2027-03-30'], [4, null]]);
+  const [dudoso] = interpretarMezclado('ingreso de 2 kilos de arroz vence el 2 de enero del 2027 vence el 30 de marzo del 2027', productos);
+  assert.equal(dudoso.cantidad, 2);
+  assert.equal(dudoso.fechaDudosa, true);
+  assert.equal(dudoso.vence, null);
+  assert.equal(interpretarMezclado('salida de 2027 kg de arroz', productos)[0].cantidad, 2027);
+});
+
+test('una sugerencia de IA ordena las opciones compatibles sin elegir una por el usuario', () => {
+  const tazas = ['Taza Navidad', 'Taza Aniversario'].map(nombre => ({ item: { nombre, unidad: 'unidades' }, categoria: 'Merchandising' }));
+  const filas = interpretarMezclado('venta de 2 tazas', tazas);
+  const [fila] = sugerirProductosDictados(filas, tazas, [{ producto: 'Taza Aniversario', cantidad: 99 }]);
+  assert.equal(fila.producto, null);
+  assert.deepEqual(fila.dudas.map(p => p.item.nombre), ['Taza Aniversario', 'Taza Navidad']);
+  assert.equal(fila.cantidad, 2);
+});
+
+test('una dosis no registrada conserva el número dicho y no se sustituye por otra', () => {
+  const paracetamol = { item: { nombre: 'Paracetamol 500 mg', unidad: 'cajas' }, categoria: 'Salud' };
+  const [distinta] = interpretarMezclado('ingreso de 2 cajas de paracetamol 250 mg', [paracetamol]);
+  assert.equal(distinta.producto, null);
+  assert.equal(distinta.cantidad, 2);
+  assert.match(distinta.dicho, /250 mg/);
+  assert.equal(distinta.nombreDicho, 'paracetamol 250 mg');
+  const [correcta] = interpretarMezclado('ingreso de 2 cajas de paracetamol quinientos miligramos', [paracetamol]);
+  assert.equal(correcta.producto.item.nombre, paracetamol.item.nombre);
+  assert.equal(correcta.cantidad, 2);
 });
 
 test('corrige nombres mal escuchados', () => {

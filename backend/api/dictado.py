@@ -35,6 +35,10 @@ REGLAS DE PRECISIÓN Y ANTI-ALUCINACIÓN:
    - "ingreso": por defecto si es agregar, comprar, donar o neutro.
    - En una misma frase pueden ir los dos: cada producto lleva el tipo que se dijo antes de él.
      "ingreso de 3 kilos de arroz y salida de 2 latas de leche" -> Arroz "ingreso", Leche "salida".
+   - Separa cada movimiento explícito, aunque no haya comas y aunque venga inmediatamente después de un año.
+     "ingreso de 5 cajas de paracetamol 500 mg que vence el 30 de marzo del 2027 salida de 2 kg de pollo"
+     -> Paracetamol 500 mg: ingreso, 5 cajas, vence "2027-03-30". Pollo: salida, 2 kg, vence null.
+   - Si un producto aparece en movimientos distintos, devuélvelos por separado y en el orden dicho.
 4. NOMBRE COMPLETO DEL PRODUCTO:
    - La dosis, concentración o tamaño que acompaña al nombre ES PARTE DEL PRODUCTO, nunca la cantidad ni la unidad:
      "100 mg", "500 mg", "120 mg/5 ml", "0.9 %", "x 100 tabletas", "1 L", "400 g".
@@ -43,6 +47,7 @@ REGLAS DE PRECISIÓN Y ANTI-ALUCINACIÓN:
 5. CANTIDAD Y UNIDAD (NO HAGAS CÁLCULOS NI CONVERSIONES):
    - cantidad: el número que se dijo para cuántos entran o salen, TAL CUAL. Nunca lo multipliques ni lo dividas. Mayor a 0.
    - Si no se dijo cuántos (solo el nombre o el tamaño del envase), cantidad null. NUNCA uses el tamaño del envase como cantidad.
+   - Los números de una fecha pertenecen al vencimiento del producto de ese fragmento. Nunca los uses como cantidad.
    - unidad: la palabra dicha justo después de ese número ("cajas", "unidades", "kg", "sacos"). Si no se dijo ninguna, null.
    - Ejemplo: "dos cajas de paracetamol 100 mg" -> producto "Paracetamol 100 mg", cantidad 2, unidad "cajas".
    - Ejemplo: "salida de 60 paracetamol 100 mg en cajas de 10 unidades" -> producto "Paracetamol 100 mg", cantidad 60, unidad null.

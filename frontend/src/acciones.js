@@ -39,8 +39,7 @@ import {
   precioSugerido, pideVence, puedeVence, llevaLote, llevaProveedor, pideProveedor, llevaCosto, merchVacio, textoTipoMovimiento,
 } from './logica/merch.js';
 import { personas, personasVacio, listaPersonas, montoDe, tiposDe } from './logica/personas.js';
-import { interpretarMezclado, tipoDictado, productoDeNombre, cantidadDeLaIA, desempatarConLocal, mismoProducto, compartirVentaIA, categoriaDeIA, enInventario } from './logica/dictado.js';
-import { procesarTextoConIA } from './servicios/dictadoIA.js';
+import { interpretarMezclado, sugerirProductosDictados, avisoPresentacionDictada } from './logica/dictado.js';
 
 // envases (en plural)
 export const envasesAlimentos = ['bolsas', 'latas', 'sacos', 'cajas', 'paquetes', 'botellas', 'frascos', 'sobres'];
@@ -1832,7 +1831,7 @@ export function productoDeItem(x) {
 export function nombreItem(x) {
   const producto = productoDeItem(x);
   if (producto) return producto.item.nombre;
-  if (x.dicho) return `"${x.dicho}"`;
+  if (x.dicho) return `"${x.nombreDicho || x.dicho}"`;
   return `Código ${x.codigoBarras}`;
 }
 
@@ -1882,6 +1881,7 @@ function problemasDeFila(x) {
   const producto = productoDeItem(x);
   // avisos cortos: arriba de la lista se explica que se corrigen con el lapiz
   if (!producto) {
+    if (x.dudas.length === 1) return [`Confirma el producto sugerido: ${productoPorClave(x.dudas[0])?.item.nombre ?? x.nombreDicho}`];
     if (x.dudas.length) return [`¿Cuál es? ${x.dudas.map(c => productoPorClave(c)?.item.nombre).filter(Boolean).join(' o ')}`];
     if (!x.dicho) return ['Código sin producto'];
     return ['No está en los productos'];
@@ -1891,7 +1891,8 @@ function problemasDeFila(x) {
   const problemas = [];
   // lo dicho que no esta registrado (se quita al guardar la fila)
   const otra = x.avisos.presentacion;
-  if (otra) problemas.push(`No está registrada ${otra.texto.startsWith('de ') ? '' : 'en '}${otra.texto}`);
+  if (otra) problemas.push(avisoPresentacionDictada(otra));
+  if (x.avisos.fecha) problemas.push('Revisa la fecha de vencimiento');
   if (x.cantidad == null) problemas.push('Falta la cantidad');
   else if (!otra) {
     const r = cantidadDe(item.unidad)(String(x.cantidad));
@@ -2046,167 +2047,83 @@ export function extraDictado(tipo = null) {
 
 // cantidad entendida de lo que se dijo: un numero mayor que 0 y dentro del tope, o null
 // (los decimales de mas no se quitan aqui: la fila avisa "tiene que ser entero")
-export function cantidadDicha(valor) {
+function cantidadDicha(valor) {
   const n = typeof valor === 'string' ? Number(valor.replace(',', '.')) : valor;
   return typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= cantidadMaxima ? redondear(n) : null;
 }
 
+// Las filas que muestra ENTENDÍ son las que se agregan a la lista.
+export function prepararDictado(texto, respuestaIA = []) {
+  const limpio = reglas.dictado(texto);
+  if (!limpio.ok) return [];
+  const productos = todosLosProductos();
+  const filas = interpretarMezclado(limpio.valor, productos, extraDictado, tipoElegido());
 
-export async function agregarDictado(v) {
-  // 1. Validar el tipo de operación dicho en voz ("ingreso" o "salida")
-  // se pueden decir los dos: "ingreso de 3 kilos de arroz y salida de 2 latas de leche"
-  const texto = leer(v, 'dictado', reglas.dictado);
-  const dicho = tipoDictado(texto);
-  // sin decirlo: el de la lista (el boton que se eligio)
-  const porDefecto = dicho.tipo ?? tipoElegido();
-
-  // 2. Parser Local: cada producto con su tipo, donadores y actividades
-  const interpretadoLocal = interpretarMezclado(texto, todosLosProductos(), extraDictado, porDefecto);
-
-  // 3. IA (Groq, Gemini... via Django): Parsing de alta precisión para productos, cantidades y fechas ISO
-  // el mismo texto que consulto la vista previa: asi se reusa esa respuesta
-  const itemsProcesados = await procesarTextoConIA(textoParaIA(texto));
-
-  // --- FILTRO POST-PROCESADO: Anti-alucinaciones y limpieza de ruido ---
-  const ruídosComunes = new Set(['eh', 'um', 'ah', 'pantalla', 'ruido', 'undefined', 'null', 'algo', 'cosa']);
-  const itemsValidos = itemsProcesados.filter(item => {
-    if (!item.producto || typeof item.producto !== 'string') return false;
-    const nombreLimpio = item.producto.trim().toLowerCase();
-    
-    // Descarte de palabras vacías/incoherentes de 1 sola letra o de la lista de ruido
-    if (nombreLimpio.length < 2) return false;
-    if (ruídosComunes.has(nombreLimpio)) return false;
-
-    return true;
+  return sugerirProductosDictados(filas, productos, respuestaIA).map(r => {
+    const item = r.producto?.item;
+    const esIngreso = r.tipo === 'Ingreso';
+    const merch = Boolean(item && esMerch(r.producto.categoria));
+    const revisaFecha = esIngreso && (!merch || puedeVence(item));
+    const fechaDudosa = revisaFecha && (r.fechaDudosa || Boolean(r.vence && !reglas.vencimiento(r.vence).ok));
+    const cantidad = r.presentacion?.unidad ? null : cantidadDicha(r.cantidad);
+    const vence = revisaFecha && !fechaDudosa ? r.vence : null;
+    const medioPago = merch && !esIngreso ? r.medioPago : '';
+    let precio = r.precio;
+    if (merch && esIngreso && !llevaCosto(item)) precio = null;
+    if (merch && !esIngreso && cantidad != null) precio ??= precioSugerido(item, cantidad);
+    return {
+      ...r, cantidad, vence, fechaDudosa, precio, medioPago,
+      sinVence: revisaFecha && r.sinVence,
+    };
   });
-  // el comprador (o proveedor) y el medio de pago dichos una vez valen para toda la venta
-  compartirVentaIA(itemsValidos);
+}
 
-  // el tipo de cada producto: 1. con los dos dichos, el que entendio la IA para ese producto (o el local);
-  // 2. lo dicho; 3. la lista abierta o elegida ("Registrar ingreso" > "Hablar"); 4. lo que entendio la IA
-  const tipoDeIA = item => ({ salida: 'Salida', ingreso: 'Ingreso' }[item?.tipo] ?? null);
-  const tipoUnico = porDefecto ?? tipoDeIA(itemsValidos[0]);
-  if (!dicho.ambos && !tipoUnico) {
-    falla('Falta decir si es ingreso o salida. Por ejemplo: "ingreso de dos kilos de arroz".', 'dictado');
-  }
+export function agregarDictado(v, vista) {
+  const texto = leer(v, 'dictado', reglas.dictado);
+  if (reglas.dictado(vista?.texto).valor !== texto) falla('Espera a que se actualice lo que entendió el sistema.', 'dictado');
+  const { filas } = vista;
+  if (!filas.length) falla('No se pudo reconocer ningún producto claro en el dictado. Intenta nuevamente.', 'dictado');
+  if (filas.some(r => !r.tipo)) falla('Falta decir si es ingreso o salida. Por ejemplo: "ingreso de dos kilos de arroz".', 'dictado');
 
-  if (!estado.lote) estado.lote = { tipo: tipoUnico ?? interpretadoLocal[0]?.tipo ?? 'Ingreso', items: [] };
+  if (!estado.lote) estado.lote = { tipo: filas[0].tipo, items: [] };
   const lote = estado.lote;
-  // las filas que ya estaban conservan su tipo
   for (const x of lote.items) x.tipo = tipoDeItem(x);
 
-  // Usar la lista filtrada de la IA como base principal; si falló por completo, usar el parser local
-  const listaBase = itemsValidos.length > 0 ? itemsValidos : interpretadoLocal;
-
-  if (listaBase.length === 0) {
-    falla('No se pudo reconocer ningún producto claro en el dictado. Intenta nuevamente.', 'dictado');
-  }
-
-  // 4. Mapeo final y fusión de metadatos (Híbrido IA + Local)
-  const productos = todosLosProductos();
-  for (let i = 0; i < listaBase.length; i++) {
-    const itemIA = itemsValidos[i] || {};
-    const r = interpretadoLocal[i] || interpretadoLocal[0] || {};
-
-    // el producto: el nombre que entendio la IA se busca entre los registrados (con su dosis);
-    // no se toma el del parser local por su posicion, que puede ser de otro producto
-    // si empatan varios ("Paracetamol 100 mg" de cajas de 10 y de 20), vale el que entendio el local
-    // si se dijo el inventario ("ingreso a merchandising de 3 mermeladas"), solo entre los de ese inventario
-    const categoriaDicha = itemsValidos[i] ? categoriaDeIA(itemIA, interpretadoLocal) : r.categoriaDicha ?? null;
-    const { producto, dudas } = itemsValidos[i]
-      ? desempatarConLocal(productoDeNombre(itemIA.producto, enInventario(productos, categoriaDicha)), interpretadoLocal)
-      : { producto: r.producto, dudas: r.dudas ?? [] };
-    // lo que entendio el dictado local de ese mismo producto (sin importar en que orden lo puso)
-    const localDelProducto = producto ? interpretadoLocal.find(x => mismoProducto(x.producto, producto)) : null;
-    // el tipo lo decide el orden de lo dicho ("... y salida de ..."): el local lo lee de ahi; la IA a veces se equivoca
-    const tipo = !dicho.ambos
-      ? tipoUnico
-      : (itemsValidos[i] ? localDelProducto?.tipo ?? tipoDeIA(itemIA) : r.tipo) ?? r.tipo ?? lote.tipo;
-    const esIngreso = tipo === 'Ingreso';
-    const presentacion = itemsValidos[i] ? localDelProducto?.presentacion : r.presentacion;
-    // la cantidad de la IA en la unidad del producto ("5 sacos de 50 kg" no son 50 sacos)
-    const cantidad = itemsValidos[i]
-      ? cantidadDeLaIA(itemIA.cantidad, itemIA.unidad, producto?.item, localDelProducto ?? null)
-      : r.cantidad;
-
-    // 💡 Prioridad de Fecha: 1. Fecha ISO de la IA, 2. Regex del Parser Local (de ese mismo producto)
-    const delLocal = itemsValidos[i] ? localDelProducto ?? {} : r;
-    const fechaFinal = itemIA.vence || (delLocal.vence && reglas.vencimiento(delLocal.vence).ok ? delLocal.vence : null);
-    // "sin fecha de vencimiento": queda como que no tiene (no como que falta)
-    const vence = fechaFinal ? { vence: fechaFinal } : delLocal.sinVence ? { vence: null } : {};
-
-    // 💡 Mapeo de Donador: 1. Donador ID desde la BD local, 2. Texto del donador dicho
-    // del mismo producto en el local (no por posicion: el local puede haber partido distinto)
-    const donadorId = delLocal.donador ? String(delLocal.donador.id) : '';
-    const donadorTexto = delLocal.donadorDicho || itemIA.donador || '';
-    const actividadTexto = delLocal.actividad || itemIA.actividad || '';
-
-    const merch = producto && esMerch(producto.categoria)
-      ? merchDictado(producto.item, esIngreso, cantidadDicha(cantidad), { ...r, ...(localDelProducto ?? {}) }, itemIA)
-      : null;
-
-    lote.items.push(nuevoItem({
-      tipo,
-      origen: 'voz',
-      dicho: (itemIA.producto || r.dicho || '').slice(0, 100),
-      nombreDicho: (itemIA.producto || r.nombreDicho || '').slice(0, largos.nombreProducto),
-      cantidad: cantidadDicha(cantidad),
-      dudas: dudas.map(d => claveProducto(d.categoria, d.item.id)),
-      // si no existe, se crea en el inventario que se dijo
-      ...(categoriaDicha && { categoriaDicha }),
-      // el aviso de presentacion lo calculo el parser local: solo vale si es su mismo producto
-      avisos: presentacion ? { presentacion } : {},
-      
-      // Metadatos adjuntos para rendering visual (previsualización y lista final)
-      ...(esIngreso && vence),
-      ...(producto && { categoria: producto.categoria, productoId: producto.item.id }),
-      ...(esIngreso && !merch && {
-        donador: donadorId,
-        donadorDicho: donadorTexto.slice(0, largos.nombreDonador),
-        actividad: actividadTexto,
+  for (const r of filas) {
+    const producto = r.producto;
+    const esIngreso = r.tipo === 'Ingreso';
+    const merch = producto && esMerch(producto.categoria);
+    const persona = esIngreso ? 'proveedor' : 'comprador';
+    const datosMerch = merch && {
+      ...(esIngreso
+        ? { costo: llevaCosto(producto.item) ? r.precio : null }
+        : { precio: r.precio, medioPago: r.medioPago }),
+      ...((!esIngreso || llevaProveedor(producto.item)) && {
+        [persona]: r[persona] ? String(r[persona].id) : '',
+        [persona + 'Dicho']: (r[persona + 'Dicho'] || '').slice(0, largos.nombreDonador),
       }),
-      ...merch,
+    };
+    lote.items.push(nuevoItem({
+      tipo: r.tipo,
+      origen: 'voz',
+      dicho: r.dicho,
+      nombreDicho: r.nombreDicho.slice(0, largos.nombreProducto),
+      cantidad: r.cantidad,
+      dudas: r.dudas.map(d => claveProducto(d.categoria, d.item.id)),
+      categoriaDicha: r.categoriaDicha,
+      ...(producto && { categoria: producto.categoria, productoId: producto.item.id }),
+      avisos: { presentacion: r.presentacion, fecha: r.fechaDudosa },
+      ...(r.vence || r.sinVence ? { vence: r.vence } : {}),
+      ...(esIngreso && !merch && {
+        donador: r.donador ? String(r.donador.id) : '',
+        donadorDicho: (r.donadorDicho || '').slice(0, largos.nombreDonador),
+        actividad: r.actividad || '',
+      }),
+      ...datosMerch,
     }));
   }
 
   abrirLista();
-}
-// lo que se manda a la IA: sin "ingreso"/"salida" si se dijo uno solo (ya se sabe);
-// con los dos se manda todo, para que diga de que tipo es cada producto
-export function textoParaIA(texto) {
-  const dicho = tipoDictado(texto);
-  return dicho.ambos ? String(texto).trim() : dicho.resto;
-}
-
-// quien compro (o a quien se le compro) entre lo que dijo la IA y lo que reconocio el dictado local:
-// el que dijo la IA si esta registrado; si no (a veces junta palabras de mas: "Rosa Quispe Estás hogar"),
-// el registrado que reconocio el local; si ninguno esta registrado, como se dijo (para crearlo)
-// -> { registrado: persona o null, dicho: texto }. Lo usan la lista y la vista previa ("Entendí")
-export function personaDictada(tipo, ia = {}, local = {}) {
-  const dichoIA = typeof ia[tipo] === 'string' ? ia[tipo].trim() : '';
-  const registrado = (dichoIA && listaPersona(tipo).find(d => coincideNombre(dichoIA, d.nombre) && coincideNombre(d.nombre, dichoIA)))
-    || local[tipo] || null;
-  const dicho = registrado ? '' : (dichoIA || local[`${tipo}Dicho`] || '').slice(0, largos.nombreDonador);
-  return { registrado, dicho };
-}
-
-function merchDictado(item, esIngreso, cantidad, local, ia) {
-  const tipo = esIngreso ? 'proveedor' : 'comprador';
-  // lo hecho en el hogar no tiene proveedor (aunque se haya dicho uno para otro producto de la lista)
-  if (esIngreso && !llevaProveedor(item)) {
-    local = { ...local, proveedor: null, proveedorDicho: '' };
-    ia = { ...ia, proveedor: null };
-  }
-  const { registrado, dicho } = personaDictada(tipo, ia, local);
-  const precio = cantidadDicha(ia.precio) ?? local.precio ?? null;
-  const medio = permitido(ia.medio_pago, mediosPago.map(([m]) => m)) ? ia.medio_pago : local.medioPago || '';
-  return {
-    [tipo]: registrado ? String(registrado.id) : '',
-    [`${tipo}Dicho`]: dicho,
-    ...(esIngreso
-      ? { costo: llevaCosto(item) ? precio : null, ...(!puedeVence(item) && { vence: null }) }
-      : { precio: precio ?? (cantidad != null ? precioSugerido(item, cantidad) : Number(item.precio ?? 0)), medioPago: medio }),
-  };
 }
 
 // ---------- editar o quitar una fila ----------
