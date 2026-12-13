@@ -1,10 +1,10 @@
 // Ropería: ¿Qué falta? (lo que hay que pedir en donaciones), Prendas (el inventario por talla)
 // y Tallas (la talla de cada residente, con la que se calcula lo que falta)
-import { useState } from 'react';
 import { useEstado } from '../estado.js';
-import { cambiar, abrirResidente, mostrarToast } from '../acciones.js';
-import { necesidades, textoPedido, casasSugeridas, textoQuienes, nombreFila } from '../logica/roperia.js';
+import { cambiar, abrirResidente, abrirModal } from '../acciones.js';
+import { necesidades, textoPedido, casasSugeridas, nombreFila, notaFalta, pedidoPorPrenda, resumenPedido, faltanPorResidente } from '../logica/roperia.js';
 import { Encabezado, TituloSeccion } from '../components/Comunes.jsx';
+import { BotonCopiar, PedidoEtiquetas, totalPedido } from '../components/Roperia.jsx';
 import { Inventario } from './Inventario.jsx';
 
 const pestanas = [['falta', '¿Qué falta?'], ['prendas', 'Prendas'], ['tallas', 'Tallas']];
@@ -28,12 +28,25 @@ const textoEstado = f => {
   const n = Math.abs(f.diferencia);
   return `${f.estado === 'falta' ? 'Falta' : 'Sobra'}${n === 1 ? '' : 'n'} ${n}`;
 };
+
+function Quienes({ quienes, maximo = 3 }) {
+  const lista = quienes.length <= maximo ? quienes : quienes.slice(0, maximo - 1);
+  const mas = quienes.length - lista.length;
+  return (
+    <small className="falta-quienes">
+      Para {lista.map((q, i) => (
+        <span key={q.id ?? q.nombre}>{i ? ', ' : ''}{q.nombre}{q.tipo && <b className="falta-tipo"> · {q.tipo}</b>}</span>
+      ))}{mas > 0 && ` y ${mas} más`}
+    </small>
+  );
+}
 const colorEstado = { falta: 'rojo', justo: 'verde', sobra: 'azul' };
 
 function QueFalta({ estado }) {
   const grupos = necesidades(estado.residentes, estado.roperia);
-  const pedido = textoPedido(grupos);
-  const [copiado, setCopiado] = useState(false);
+  const pedido = pedidoPorPrenda(grupos);
+  const lineas = textoPedido(grupos);
+  const total = totalPedido(pedido);
 
   if (estado.residentes.length === 0) {
     return (
@@ -56,45 +69,50 @@ function QueFalta({ estado }) {
     );
   }
 
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(`Necesitamos:\n${pedido.map(p => `- ${p}`).join('\n')}`);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2000);
-    } catch {
-      mostrarToast('No se pudo copiar: selecciona el texto y cópialo a mano');
-    }
-  };
-
   return (
     <>
-      <div className={`panel roperia-pedido ${pedido.length ? '' : 'completo'}`}>
-        <TituloSeccion codigo="!" color={pedido.length ? 'rojo' : 'verde'} titulo={pedido.length ? 'Para pedir en donaciones' : 'No falta nada'}
-          detalle={`${estado.residentes.length} residentes · 1 prenda por persona`} />
-        {pedido.length
-          ? (
-            <>
-              <ul>{pedido.map(p => <li key={p}>{p}</li>)}</ul>
-              <button type="button" className="btn btn-blanco" data-accion="copiar-pedido" onClick={copiar}>{copiado ? '✓ Copiado' : 'Copiar la lista'}</button>
-            </>
-          )
-          : <p>Hay al menos una prenda de cada talla para cada residente.</p>}
-      </div>
+      {total > 0 ? (
+        <>
+          <div className="panel roperia-resumen pedido-compu">
+            <span className="titulo-seccion-icono rojo">!</span>
+            <b>Faltan {total} {total === 1 ? 'prenda' : 'prendas'}</b>
+            <span className="roperia-resumen-detalle">{resumenPedido(pedido)}</span>
+            <button type="button" className="btn btn-blanco" data-accion="ver-pedido" onClick={() => abrirModal({ tipo: 'pedido-roperia', volver: null })}>Ver la lista para pedir</button>
+          </div>
+          <div className="panel roperia-pedido pedido-celular">
+            <TituloSeccion codigo="!" color="rojo" titulo="Para pedir en donaciones" detalle={`Faltan ${total} ${total === 1 ? 'prenda' : 'prendas'} · ${estado.residentes.length} residentes`} />
+            <PedidoEtiquetas pedido={pedido} />
+            <BotonCopiar lineas={lineas} />
+          </div>
+        </>
+      ) : (
+        <div className="panel roperia-pedido completo">
+          <TituloSeccion codigo="!" color="verde" titulo="No falta nada" detalle={`${estado.residentes.length} residentes · 1 prenda por persona`} />
+          <p>Hay al menos una prenda de cada talla para cada residente.</p>
+        </div>
+      )}
 
       <div className="roperia-grupos">
         {grupos.map(g => (
           <div key={g.prenda} className="tabla">
             <div className="tabla-header"><TituloSeccion codigo={g.titulo.slice(0, 2).toUpperCase()} color="rosa" titulo={g.titulo} detalle="" /></div>
             <div className="falta-fila fila-titulos"><span>PRENDA</span><span>LA USAN</span><span>HAY</span><span>ESTADO</span></div>
-            {g.filas.map(f => (
-              <div key={`${f.talla} ${f.tipo}`} className="falta-fila" title={f.quienes.join(', ')}>
-                <b>{nombreFila(g.prenda, f)}</b>
-                <span>{f.usan}</span>
-                <span>{f.hay}</span>
-                <span><span className={`pastilla ${colorEstado[f.estado]}`}>{textoEstado(f)}</span></span>
-                <small className="falta-quienes">{f.usan ? `Para ${textoQuienes(f.quienes)}` : 'Nadie la usa'}</small>
-              </div>
-            ))}
+            {g.filas.map(f => {
+              const nota = notaFalta(f);
+              return (
+                <button key={f.talla} type="button" className="falta-fila fila-boton" data-accion="ver-talla"
+                  onClick={() => abrirModal({ tipo: 'talla-roperia', prenda: g.prenda, talla: f.talla, volver: null })}>
+                  <b>{nombreFila(g.prenda, f)}</b>
+                  <span>{f.usan}</span>
+                  <span>{f.hay}</span>
+                  <span className="falta-estado">
+                    <span className={`pastilla ${colorEstado[f.estado]}`}>{textoEstado(f)}</span>
+                    {nota && <small>{nota}</small>}
+                  </span>
+                  {f.usan ? <Quienes quienes={f.quienes} /> : <small className="falta-quienes">Nadie la usa</small>}
+                </button>
+              );
+            })}
             {g.filas.length === 0 && <div className="vacio">Sin tallas registradas</div>}
           </div>
         ))}
@@ -105,11 +123,12 @@ function QueFalta({ estado }) {
 
 // ---------- Tallas ----------
 // en celular van seguidas ("Polo: S", "Pantalón: 28 overol") y lo que no usa no se muestra
-function Talla({ prenda, talla, tipo, vacia = '—' }) {
+function Talla({ prenda, talla, tipo, falta = false, vacia = '—' }) {
   return (
-    <span className={`talla ${talla ? '' : 'talla-vacia'}`}>
+    <span className={`talla ${talla ? '' : 'talla-vacia'} ${falta ? 'talla-falta' : ''}`}>
       <span className="solo-movil">{prenda}: </span>
       {talla ? <b>{talla}</b> : vacia}{talla && tipo && <span className="talla-tipo"> {tipo}</span>}
+      {falta && <span className="pastilla rojo pastilla-falta">Falta</span>}
     </span>
   );
 }
@@ -117,13 +136,17 @@ function Talla({ prenda, talla, tipo, vacia = '—' }) {
 function Tallas({ estado }) {
   const { casa } = estado.roperiaVista;
   const texto = estado.busqueda.trim().toLowerCase();
+  const faltan = faltanPorResidente(necesidades(estado.residentes, estado.roperia));
+  const conFalta = estado.residentes.filter(r => faltan.has(r.id)).length;
+  const soloFalta = estado.roperiaVista.soloFalta && conFalta > 0;
   const casas = [...new Set([...casasSugeridas, ...estado.residentes.map(r => r.casa)])].filter(c => estado.residentes.some(r => r.casa === c));
   const lista = estado.residentes
     .filter(r => casa === 'Todas' || r.casa === casa)
-    .filter(r => !texto || r.nombre.toLowerCase().includes(texto));
+    .filter(r => !texto || r.nombre.toLowerCase().includes(texto))
+    .filter(r => !soloFalta || faltan.has(r.id));
 
   return (
-    <div className="tabla">
+    <div className={`tabla ${soloFalta ? 'tallas-solo-falta' : ''}`}>
       <div className="tabla-header barra-tabla tallas-barra">
         <span className="barra-tabla-resumen"><b>{lista.length}</b> de {estado.residentes.length}</span>
         {casas.length > 1 && (
@@ -132,6 +155,12 @@ function Tallas({ estado }) {
               <button key={c} type="button" className={c === casa ? 'activo' : ''} onClick={() => cambiar(e => (e.roperiaVista.casa = c))}>{c}</button>
             ))}
           </div>
+        )}
+        {conFalta > 0 && (
+          <button type="button" className={`btn-solo-falta ${soloFalta ? 'activo' : ''}`} aria-pressed={soloFalta} data-accion="solo-falta"
+            onClick={() => cambiar(e => (e.roperiaVista.soloFalta = !e.roperiaVista.soloFalta))}>
+            Solo a quienes les falta algo ({conFalta})
+          </button>
         )}
         <button type="button" className="btn btn-verde" data-accion="agregar-talla" onClick={() => abrirResidente()}>+ Agregar</button>
       </div>
@@ -142,15 +171,15 @@ function Tallas({ estado }) {
           <b className="tallas-nombre">{r.nombre}</b>
           <span className="tallas-casa">{r.casa}</span>
           <span className="tallas-prendas">
-            <Talla prenda="Polo" talla={r.polo} />
-            <Talla prenda="Pantalón" talla={r.pantalon} tipo={r.pantalonTipo} />
-            <Talla prenda="Calzado" talla={r.calzado} tipo={r.calzadoTipo} vacia="No requiere" />
+            <Talla prenda="Polo" talla={r.polo} falta={faltan.get(r.id)?.has('polo')} />
+            <Talla prenda="Pantalón" talla={r.pantalon} tipo={r.pantalonTipo} falta={faltan.get(r.id)?.has('pantalon')} />
+            <Talla prenda="Calzado" talla={r.calzado} tipo={r.calzadoTipo} falta={faltan.get(r.id)?.has('calzado')} vacia="No requiere" />
             {!r.polo && !r.pantalon && !r.calzado && <span className="solo-movil talla-ninguna">Sin tallas todavía</span>}
           </span>
           <span className="tallas-nota">{r.nota}</span>
         </button>
       ))}
-      {lista.length === 0 && <div className="vacio">{estado.residentes.length ? 'Nadie con ese nombre' : 'Todavía no hay tallas: agrega la primera con "+ Agregar"'}</div>}
+      {lista.length === 0 && <div className="vacio">{estado.residentes.length ? (soloFalta ? 'A nadie de aquí le falta nada' : 'Nadie con ese nombre') : 'Todavía no hay tallas: agrega la primera con "+ Agregar"'}</div>}
     </div>
   );
 }

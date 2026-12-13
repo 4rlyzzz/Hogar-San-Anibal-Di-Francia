@@ -4315,6 +4315,184 @@ button.uf-usuario:hover b {
   margin-bottom: 18px;
 }
 
+.roperia-resumen {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px 20px;
+}
+
+.roperia-resumen b {
+  font-size: 15px;
+}
+
+.roperia-resumen-detalle {
+  font-size: 12px;
+  color: #7c8b86;
+}
+
+.roperia-resumen .btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 10px 16px;
+}
+
+.pedido-celular {
+  display: none;
+}
+
+.pedido-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid #f2f5f4;
+}
+
+.pedido-grupo-titulo,
+.detalle-titulo {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8b9a95;
+}
+
+.pedido-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pedido-etiqueta {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f7faf9;
+  border: 1px solid #e5eae8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pedido-etiqueta small,
+.pedido-fila small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6f7e79;
+}
+
+.pedido-celular .btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  font-size: 13px;
+}
+
+.pedido-fila,
+.talla-stock {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #f2f5f4;
+  font-size: 14px;
+}
+
+.pedido-seccion,
+.modal-talla-roperia section {
+  display: flex;
+  flex-direction: column;
+}
+
+.talla-persona {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #f2f5f4;
+}
+
+.talla-persona div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.talla-persona b {
+  font-size: 14px;
+}
+
+.talla-persona small {
+  font-size: 12px;
+  color: #6f7e79;
+}
+
+.talla-persona .talla-persona-nota {
+  color: #54635e;
+}
+
+.talla-stock {
+  border-bottom: 0;
+  font-size: 13px;
+}
+
+.talla-stock-para {
+  font-weight: 500;
+  color: #6f7e79;
+}
+
+.talla-vacia-texto {
+  padding: 10px 0;
+  font-size: 13px;
+  color: #6f7e79;
+}
+
+.falta-fila.fila-boton {
+  align-items: start;
+}
+
+.falta-estado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.falta-estado small {
+  font-size: 11px;
+  color: #6f7e79;
+}
+
+.falta-tipo {
+  font-weight: 700;
+  color: #1f7355;
+}
+
+.pastilla-falta {
+  margin-left: 6px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.btn-solo-falta {
+  padding: 7px 12px;
+  border: 1px solid #e0e7e4;
+  border-radius: 10px;
+  background: #fff;
+  color: #3d4b46;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.btn-solo-falta.activo {
+  border-color: #f2c9c6;
+  background: #fbeceb;
+  color: #c1423c;
+}
+
 .roperia-pedido ul {
   margin: 4px 0 14px;
   padding-left: 20px;

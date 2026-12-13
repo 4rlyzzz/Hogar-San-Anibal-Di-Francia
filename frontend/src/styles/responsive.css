@@ -898,6 +898,18 @@
   .pestanas-roperia {
     display: flex;
   }
+
+  .pedido-compu {
+    display: none;
+  }
+
+  .pedido-celular {
+    display: block;
+  }
+
+  .tallas-solo-falta .talla:not(.talla-falta) {
+    display: none;
+  }
 }
 
 /* celular: los grupos van en su propia fila, debajo, y se deslizan si no entran */
@@ -915,5 +927,11 @@
 
   .tallas-barra .tallas-grupos button {
     flex: 1 0 auto;
+  }
+
+  .tallas-barra .btn-solo-falta {
+    order: 4;
+    flex: 1 1 100%;
+    padding: 10px 12px;
   }
 }

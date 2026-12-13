@@ -18,7 +18,7 @@ export const estado = {
   inventarioFiltros: inventarioVacio(),
   merchFiltros: merchVacio(),
   // Ropería: pestaña elegida ('falta', 'prendas' o 'tallas') y casa de la pestaña Tallas
-  roperiaVista: { pestana: 'falta', casa: 'Todas' },
+  roperiaVista: { pestana: 'falta', casa: 'Todas', soloFalta: false },
   proveedoresFiltros: personasVacio(),
   compradoresFiltros: personasVacio(),
   // panel de filtros abierto (o null)
