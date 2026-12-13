@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useEstado } from '../estado.js';
 import { IconoAlimentos, IconoSalud, IconoMerch, IconoReloj, IconoCaja, IconoHigiene, IconoLimpieza, IconoRoperia } from '../assets/iconos.jsx';
-import { necesidades } from '../logica/roperia.js';
+import { pedidoRoperia } from '../logica/roperia.js';
 import { esMerch, soles } from '../logica/merch.js';
 import { irA, verProducto, cambiar } from '../acciones.js';
 import { nombreCategoria, colorVencimiento, textoCambio, diasParaVencer, porVencer, bajoMinimo, fechaDe, meses, inventarios, inventarioDe } from '../logica/comunes.js';
@@ -26,7 +26,7 @@ function ventasDelMes(historial) {
 // Ropería: cuantas prendas faltan segun las tallas (o, sin tallas, cuantas estan bajo el minimo)
 function detalleRoperia(estado) {
   if (estado.residentes.length === 0) return `${estado.roperia.filter(bajoMinimo).length} bajo mínimo`;
-  const faltan = necesidades(estado.residentes, estado.roperia).flatMap(g => g.filas).reduce((n, f) => n + Math.max(0, -f.diferencia), 0);
+  const faltan = pedidoRoperia(estado).total;
   return faltan ? `Faltan ${faltan}` : 'No falta nada';
 }
 

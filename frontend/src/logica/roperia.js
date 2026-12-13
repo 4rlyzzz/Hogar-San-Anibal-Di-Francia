@@ -1,8 +1,10 @@
 // Ropería: prendas por talla y la talla de cada residente (pestaña Tallas).
 // Con las dos cosas se calcula que falta y que sobra: lo que hay que pedir en donaciones.
 // Sin pantalla: igual que backend/api/categorias.py en los nombres de las prendas
+import { esTalla } from './comunes.js';
 
-export const prendas = [['polo', 'Polo'], ['pantalon', 'Pantalón'], ['calzado', 'Calzado'], ['otro', 'Otra prenda']];
+// 'otro' es libre: toallas, frazadas, medias... lo que escriba el hogar
+export const prendas = [['polo', 'Polo'], ['pantalon', 'Pantalón'], ['calzado', 'Calzado'], ['otro', 'Otro']];
 const nombres = Object.fromEntries(prendas);
 
 // las casas que hay hoy (se puede escribir otra)
@@ -11,20 +13,35 @@ export const casasSugeridas = ['Angelitos', 'Franciscos', 'Josefinos'];
 // las prendas que se comparan con las tallas de cada residente
 export const prendasConTalla = [['polo', 'Polos'], ['pantalon', 'Pantalones'], ['calzado', 'Calzado']];
 
+// cuantas debe tener cada niño si el hogar no lo cambio (igual que backend/api/categorias.py)
+export const minimosIniciales = { polo: 1, pantalon: 1, calzado: 1 };
+
 const limpio = t => String(t ?? '').split(/\s+/).filter(Boolean).join(' ');
 export const tallaNormal = t => limpio(t).toUpperCase();
+// en 'otro' puede ser un tamaño: "2 plazas" queda como se escribio
+export const tallaLibre = t => (esTalla(limpio(t)) ? tallaNormal(t) : limpio(t));
 
 // { prenda: 'polo', talla: 'm', detalle: '' } -> 'Polo talla M' (el servidor lo arma igual)
-export function nombrePrenda({ prenda, talla, detalle = '' }) {
-  const base = prenda === 'otro' ? limpio(detalle) : nombres[prenda];
-  const extra = prenda === 'otro' ? '' : ` ${limpio(detalle)}`;
-  return `${base} talla ${tallaNormal(talla)}${extra}`.trim();
+export function nombrePrenda({ prenda, talla = '', detalle = '' }) {
+  const extra = limpio(detalle);
+  if (prenda === 'otro') {
+    const suya = tallaLibre(talla);
+    return [extra.charAt(0).toUpperCase() + extra.slice(1), esTalla(suya) ? `talla ${suya}` : suya].filter(Boolean).join(' ');
+  }
+  return [nombres[prenda], `talla ${tallaNormal(talla)}`, extra].filter(Boolean).join(' ');
 }
 
-export const unidadPrenda = prenda => (prenda === 'calzado' ? 'pares' : 'unidades');
+// 'otro' se cuenta como elija quien lo crea
+export const unidadesPrenda = ['unidades', 'pares'];
+export const unidadPrenda = (prenda, elegida) => (prenda === 'otro' && unidadesPrenda.includes(elegida) ? elegida : prenda === 'calzado' ? 'pares' : 'unidades');
+// lo que siempre viene de a dos: se propone "pares"
+export const vieneEnPares = que => /^\s*(medias?|calcet[ií]n(es)?|guantes?|pantuflas?|escarpines)(\s|$)/i.test(que);
 
+export const tiposPolo = ['manga corta', 'manga larga'];
 export const tiposPantalon = ['buzo', 'jean', 'overol', 'short'];
-export const tiposCalzado = ['zapatillas', 'zapatos', 'botines', 'botines de caña alta', 'sandalias'];
+export const tiposCalzado = ['zapatillas', 'zapatos', 'botines', 'botines de caña alta'];
+// para elegir al crear algo nuevo
+export const tiposDePrenda = { polo: tiposPolo, pantalon: tiposPantalon, calzado: tiposCalzado };
 const tipoNormal = t => limpio(t).toLowerCase();
 
 export const nombreConGrupo = r => (r.casa ? `${r.nombre} (${r.casa})` : r.nombre);
@@ -51,11 +68,14 @@ export function residenteDesdeDoc(doc) {
     nombre: doc.nombre || '',
     casa: doc.casa || '',
     polo: tallaNormal(doc.polo),
+    poloTipo: tipoNormal(doc.poloTipo),
     pantalon: tallaNormal(doc.pantalon),
     pantalonTipo: tipoNormal(doc.pantalonTipo),
     calzado: tallaNormal(doc.calzado),
     calzadoTipo: tipoNormal(doc.calzadoTipo),
     nota: doc.nota || '',
+    // cuantas prendas de su talla tiene ya
+    tiene: Object.fromEntries(prendasConTalla.map(([p]) => [p, Number(doc.tiene?.[p]) || 0])),
   };
 }
 
@@ -80,12 +100,12 @@ const tipoQueCubre = (detalle, pedidos) => pedidos
   .sort((a, b) => b.length - a.length)[0];
 const sirve = (detalle, tipo) => ` ${tipoNormal(detalle)} `.includes(` ${tipo} `);
 
-// ¿Qué falta? Por cada prenda y talla: cuantos la usan (1 por persona), cuantas hay y la diferencia.
+// ¿Qué falta? Por cada prenda y talla: cuantas necesitan (el minimo por niño menos las que ya tiene), cuantas hay y la diferencia.
 // quien prefiere overol recibe primero un overol; si no hay, cualquiera de su talla.
 // a quien no tiene tipo anotado le sirve cualquiera de su talla (primero las que no pidio nadie mas)
 // residentes: los de Tallas; productos: los de Ropería (con prenda, talla, detalle y cantidad)
-// -> [{ prenda, titulo, filas: [{ talla, usan, quienes, hay, diferencia, estado: 'falta'|'justo'|'sobra' }] }]
-export function necesidades(residentes, productos) {
+// -> [{ prenda, titulo, filas: [{ talla, usan, necesitan, quienes, hay, diferencia, estado: 'falta'|'justo'|'sobra' }] }]
+export function necesidades(residentes, productos, minimos = minimosIniciales) {
   return prendasConTalla.map(([prenda, titulo]) => {
     const tallas = new Map();
     const fila = talla => {
@@ -95,7 +115,12 @@ export function necesidades(residentes, productos) {
     for (const r of residentes) {
       const talla = tallaNormal(r[prenda]);
       if (!talla) continue;
-      fila(talla).personas.push({ id: r.id, nombre: r.nombre, casa: r.casa || '', nota: r.nota || '', tipo: tipoNormal(r[`${prenda}Tipo`]) });
+      const tiene = r.tiene?.[prenda] ?? 0;
+      const minimo = minimos[prenda] ?? 1;
+      fila(talla).personas.push({
+        id: r.id, nombre: r.nombre, casa: r.casa || '', nota: r.nota || '', tipo: tipoNormal(r[`${prenda}Tipo`]),
+        tiene, minimo, necesita: Math.max(0, minimo - tiene),
+      });
     }
     for (const p of productos) {
       const talla = tallaNormal(p.talla);
@@ -115,28 +140,37 @@ function repartir({ talla, personas, stock }) {
     const l = libres.find(x => x.quedan > 0 && cumple(x));
     if (!l) return false;
     l.quedan--;
-    l.para.push(quien.nombre);
+    if (!l.para.includes(quien.nombre)) l.para.push(quien.nombre);
     return true;
   };
-  const quienes = personas.map(p => ({ ...p, cubierto: false, otroTipo: false }));
-  for (const q of quienes.filter(x => x.tipo).sort((a, b) => b.tipo.length - a.tipo.length)) {
-    q.cubierto = tomar(q, l => sirve(l.detalle, q.tipo));
-  }
-  for (const q of quienes.filter(x => !x.tipo)) {
-    q.cubierto = tomar(q, l => !l.pedida);
-  }
-  for (const q of quienes.filter(x => !x.cubierto)) {
-    q.cubierto = tomar(q, l => !l.pedida) || tomar(q, () => true);
-    q.otroTipo = q.cubierto && Boolean(q.tipo);
-  }
-  const hay = stock.reduce((t, s) => t + s.cantidad, 0);
-  const faltan = quienes.filter(q => !q.cubierto).length;
-  const sobran = libres.reduce((t, l) => t + l.quedan, 0);
+  const quienes = personas.map(p => ({ ...p, faltan: p.necesita, otroTipo: false }));
+  // una por una y primero a quien menos tiene: si hay 2 y dos niños necesitan 2, le toca una a cada uno
+  const piezas = quienes.flatMap(q => Array.from({ length: q.necesita }, (_, i) => ({ q, nivel: q.tiene + i, dada: false })))
+    .sort((x, y) => x.nivel - y.nivel);
+  const dar = (elegidas, cumple) => {
+    for (const p of elegidas.filter(x => !x.dada)) {
+      p.dada = cumple(p.q);
+      if (p.dada) p.q.faltan--;
+    }
+  };
+  dar(piezas.filter(p => p.q.tipo).sort((x, y) => x.nivel - y.nivel || y.q.tipo.length - x.q.tipo.length), q => tomar(q, l => sirve(l.detalle, q.tipo)));
+  dar(piezas.filter(p => !p.q.tipo), q => tomar(q, l => !l.pedida));
+  dar(piezas, q => {
+    const dada = tomar(q, l => !l.pedida) || tomar(q, () => true);
+    if (dada && q.tipo) q.otroTipo = true;
+    return dada;
+  });
+  for (const q of quienes) q.cubierto = q.faltan === 0;
+  const suma = (lista, campo) => lista.reduce((t, x) => t + x[campo], 0);
+  const hay = suma(stock, 'cantidad');
+  const necesitan = suma(quienes, 'necesita');
+  const faltan = suma(quienes, 'faltan');
+  const sobran = suma(libres, 'quedan');
   const faltanPorTipo = {};
-  for (const q of quienes) if (!q.cubierto && q.tipo) faltanPorTipo[q.tipo] = (faltanPorTipo[q.tipo] ?? 0) + 1;
+  for (const q of quienes) if (q.faltan && q.tipo) faltanPorTipo[q.tipo] = (faltanPorTipo[q.tipo] ?? 0) + q.faltan;
   const diferencia = faltan ? -faltan : sobran;
   return {
-    talla, usan: quienes.length, hay, faltan, sobran, diferencia,
+    talla, usan: quienes.length, necesitan, hay, faltan, sobran, diferencia,
     estado: faltan ? 'falta' : sobran ? 'sobra' : 'justo',
     quienes, faltanPorTipo,
     otroTipo: quienes.filter(q => q.otroTipo),
@@ -162,11 +196,15 @@ export function notaFalta(f) {
     if (otros.length === 1) return `${otros[0].nombre} prefiere ${otros[0].tipo}`;
     return otros.length ? `${otros.length} prefieren otro tipo` : '';
   }
-  const tipos = Object.entries(f.faltanPorTipo ?? {});
+  // por niños, no por prendas: a uno solo le pueden faltar dos overoles
+  const aQuienes = f.quienes.filter(q => q.faltan);
+  const porTipo = new Map();
+  for (const q of aQuienes) if (q.tipo) porTipo.set(q.tipo, (porTipo.get(q.tipo) ?? 0) + 1);
+  const tipos = [...porTipo];
   if (!tipos.length) return '';
   if (tipos.length === 1) {
     const [tipo, n] = tipos[0];
-    if (n === f.faltan) return `${n === 1 ? 'Prefiere' : 'Prefieren'} ${tipo}`;
+    if (n === aQuienes.length) return `${n === 1 ? 'Prefiere' : 'Prefieren'} ${tipo}`;
     return `${n} ${n === 1 ? 'prefiere' : 'prefieren'} ${tipo}`;
   }
   return `Prefieren ${tipos.map(([t, n]) => `${n} ${t}`).join(', ')}`;
@@ -185,22 +223,52 @@ const cuantos = {
   polo: n => `${n} ${n === 1 ? 'polo' : 'polos'}`,
   pantalon: n => `${n} ${n === 1 ? 'pantalón' : 'pantalones'}`,
   calzado: n => `${n} ${n === 1 ? 'par' : 'pares'} de calzado`,
+  otro: n => `${n} de otros`,
 };
 export const textoCuantos = (prenda, n) => cuantos[prenda](n);
+
+// "3 polos · 2 pantalones · 1 par de calzado"
+export const textoMinimos = minimos => prendasConTalla.map(([p]) => textoCuantos(p, minimos[p])).join(' · ');
 
 export const resumenPedido = pedido => pedido.map(g => textoCuantos(g.prenda, g.total)).join(' · ');
 
 // lo que hay que pedir: "3 polos talla S", "2 pantalones talla 28 (1 overol)", "1 par de calzado talla 37 (botines de caña alta)"
 export function textoPedido(grupos) {
-  return pedidoPorPrenda(grupos).flatMap(g => g.items.map(i => `${textoCuantos(g.prenda, i.n)} talla ${i.talla}${i.detalle ? ` (${i.detalle})` : ''}`));
+  return textoDePedido(pedidoPorPrenda(grupos));
 }
 
+const textoDePedido = pedido => pedido.flatMap(g => g.items.map(i => (g.prenda === 'otro'
+  ? `${i.talla}: ${textoCuantosOtros(i)}`
+  : `${textoCuantos(g.prenda, i.n)} talla ${i.talla}${i.detalle ? ` (${i.detalle})` : ''}`)));
+
+// "3" o "3 pares"
+export const textoCuantosOtros = ({ n, unidad }) => (unidad === 'pares' ? `${n} ${n === 1 ? 'par' : 'pares'}` : String(n));
+
+// lo que no se cuenta por niño (frazadas, toallas, medias...): falta lo que no llega a su stock minimo
+export function otrasPrendas(productos) {
+  return productos
+    .filter(p => !prendasConTalla.some(([c]) => c === p.prenda))
+    .map(p => ({ id: p.id, nombre: p.nombre, unidad: p.unidad, hay: p.cantidad, minimo: p.minimo || 0, faltan: Math.max(0, (p.minimo || 0) - p.cantidad) }))
+    .sort((a, b) => b.faltan - a.faltan || a.nombre.localeCompare(b.nombre));
+}
+
+// todo lo que hay que pedir: la ropa de cada niño y lo demas
+export function pedidoRoperia({ residentes, roperia, minimosRoperia }) {
+  const grupos = necesidades(residentes, roperia, minimosRoperia);
+  const otros = otrasPrendas(roperia);
+  const pedido = pedidoPorPrenda(grupos);
+  const items = otros.filter(o => o.faltan).map(o => ({ talla: o.nombre, n: o.faltan, unidad: o.unidad, detalle: '' }));
+  if (items.length) pedido.push({ prenda: 'otro', titulo: 'Otros', total: items.reduce((t, i) => t + i.n, 0), items });
+  return { grupos, otros, pedido, total: pedido.reduce((t, g) => t + g.total, 0), lineas: textoDePedido(pedido) };
+}
+
+// que le falta a cada uno para llegar al minimo, haya o no guardado para darle
 export function faltanPorResidente(grupos) {
   const faltan = new Map();
   for (const g of grupos) {
     for (const f of g.filas) {
       for (const q of f.quienes) {
-        if (q.cubierto) continue;
+        if (!q.necesita) continue;
         if (!faltan.has(q.id)) faltan.set(q.id, new Set());
         faltan.get(q.id).add(g.prenda);
       }
@@ -209,8 +277,38 @@ export function faltanPorResidente(grupos) {
   return faltan;
 }
 
+// "Hay 7: alcanza para 3 niños y falta para 2" (cuantos, sin elegir a quien se le da)
+export function textoAlcanza(f) {
+  const ninos = n => `${n} ${n === 1 ? 'niño' : 'niños'}`;
+  const necesitan = f.quienes.filter(q => q.necesita).length;
+  const faltan = f.quienes.filter(q => q.faltan).length;
+  const alcanza = necesitan - faltan;
+  if (!f.quienes.length) return `Hay ${f.hay} y nadie usa esta talla`;
+  if (!necesitan) return f.hay ? `Todos ya tienen. Hay ${f.hay} de reserva` : 'Todos ya tienen';
+  if (!f.hay) return `No hay: falta para ${ninos(faltan)}`;
+  if (!faltan) return `Hay ${f.hay}: alcanza para ${necesitan === 1 ? 'el niño que necesita' : `los ${ninos(necesitan)} que necesitan`}`;
+  return alcanza ? `Hay ${f.hay}: alcanza para ${ninos(alcanza)} y falta para ${faltan}` : `Hay ${f.hay}: no alcanza, falta para ${ninos(faltan)}`;
+}
+
 // "Samuel, Bruno y 3 más"
 export function textoQuienes(quienes, maximo = 3) {
   if (quienes.length <= maximo) return quienes.join(', ');
   return `${quienes.slice(0, maximo - 1).join(', ')} y ${quienes.length - maximo + 1} más`;
+}
+
+// los de un grupo que reciben esa prenda: con polo, pantalon y calzado, los de su talla; lo demas, todos
+export function ninosDelGrupo(residentes, grupo, item) {
+  const porTalla = prendasConTalla.some(([p]) => p === item?.prenda);
+  const suyos = residentes.filter(r => r.casa === grupo);
+  return { porTalla, cuantos: (porTalla ? suyos.filter(r => r[item.prenda] && r[item.prenda] === tallaNormal(item.talla)) : suyos).length };
+}
+
+// la cantidad es el total que sale: cuanto le toca a cada uno
+export function reparto(cantidad, ninos, hay = Infinity) {
+  // mas de lo que hay: se avisa en el campo de la cantidad, aqui no se reparte lo que no existe
+  if (!cantidad || !ninos || cantidad > hay) return { alcanza: true, texto: '' };
+  if (cantidad < ninos) return { alcanza: false, texto: `Con ${cantidad} no alcanza para todos` };
+  const cada = Math.floor(cantidad / ninos);
+  const sobran = cantidad % ninos;
+  return { alcanza: true, texto: `${cada} para cada uno${sobran ? ` y ${sobran === 1 ? 'sobra' : 'sobran'} ${sobran}` : ''}` };
 }

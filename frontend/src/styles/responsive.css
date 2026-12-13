@@ -826,58 +826,117 @@
   }
 }
 
-/* celular: Tallas como tarjetas (nombre y casa arriba, tallas abajo) */
+/* celular: Tallas en columnas alineadas (nombre y grupo a la izquierda, una columna por prenda) */
 @media (max-width: 767px) {
+  .tallas-fila,
   .tallas-fila.fila-titulos {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 8px;
+    padding: 9px 14px;
+  }
+
+  .tallas-fila.fila-titulos {
+    padding-block: 8px;
+    font-size: 10px;
+  }
+
+  .tallas-fila.fila-titulos span:not(:first-child) {
+    text-align: center;
+  }
+
+  .titulo-casa,
+  .titulo-nota {
     display: none;
   }
 
-  .tallas-fila {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 4px;
-    padding: 12px 14px;
+  .tallas-nombre {
+    grid-column: 1;
+    align-self: end;
+    font-size: 14px;
   }
 
-  .tallas-nombre {
-    grid-column: 1 / 3;
+  .tallas-casa {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    color: #6f7e79;
+    font-size: 11px;
   }
 
   .tallas-prendas {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 4px;
+    display: contents;
   }
 
-  .talla {
-    padding: 4px 10px;
-    border-radius: 8px;
+  .tallas-fila .talla {
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 4px 6px;
+    border-radius: 10px;
     background: #f2f6f5;
-    color: #56645f;
+    text-align: center;
+    line-height: 1.25;
   }
 
   .talla b {
+    font-size: 14px;
     font-weight: 700;
     color: #17211f;
   }
 
-  .talla.talla-vacia {
-    display: none;
+  .talla-tipo {
+    max-width: 100%;
+    font-size: 11px;
   }
 
-  .talla-ninguna {
-    color: #8b9a95;
+  .tallas-fila .talla.talla-vacia {
+    background: none;
   }
 
-  .tallas-casa {
-    text-align: right;
-    color: #6f7e79;
+  .tallas-fila .talla.talla-falta {
+    background: #fbeceb;
+  }
+
+  .talla-falta b,
+  .talla-falta .talla-tipo {
+    color: #c1423c;
+  }
+
+  /* el color ya lo dice; queda para el lector de pantalla */
+  .talla .pastilla-falta {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tallas-leyenda.solo-movil {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 9px 14px;
     font-size: 12px;
+    color: #6f7e79;
+  }
+
+  .tallas-leyenda i {
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+    background: #f3c9c6;
   }
 
   .tallas-nota {
     grid-column: 1 / -1;
+    margin-top: 5px;
   }
 
   .tallas-nota:empty {
@@ -886,6 +945,76 @@
 
   .falta-fila {
     padding: 10px 14px;
+  }
+
+  /* en una linea: cuanto falta de cada cosa ya lo dicen los botones de abajo */
+  .roperia-resumen {
+    flex-wrap: nowrap;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 10px 14px;
+  }
+
+  .roperia-resumen-detalle {
+    display: none;
+  }
+
+  .roperia-resumen .btn {
+    padding: 8px 14px;
+  }
+
+  .cuadros-roperia {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .cuadros-roperia button {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    padding: 8px 5px;
+    white-space: nowrap;
+    border: 1.5px solid #e5eae8;
+    border-radius: 12px;
+    background: #fff;
+    color: #3d4b46;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .cuadros-roperia button.activo {
+    border-color: #1f7f5f;
+    background: #effaf5;
+    color: #1f7355;
+  }
+
+  .cuadros-roperia small {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .cuadros-roperia .falta {
+    color: #c1423c;
+  }
+
+  .cuadros-roperia .bien {
+    color: #6f7e79;
+  }
+
+  .roperia-grupos .cuadro:not(.elegido) {
+    display: none;
+  }
+
+  /* celular: "Prefiere" baja a su propia linea */
+  .prenda-nino-campos.con-tipo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .prenda-nino-campos.con-tipo .campo:last-child {
+    grid-column: 1 / -1;
   }
 
   /* aqui los titulos si van: sin ellos no se sabe que es cada numero */
@@ -903,17 +1032,6 @@
     font-size: 16px;
   }
 
-  .pedido-compu {
-    display: none;
-  }
-
-  .pedido-celular {
-    display: block;
-  }
-
-  .tallas-solo-falta .talla:not(.talla-falta) {
-    display: none;
-  }
 }
 
 /* celular: los grupos van en su propia fila, debajo, y se deslizan si no entran */
@@ -933,9 +1051,8 @@
     flex: 1 0 auto;
   }
 
+  /* arriba, junto a "+ Agregar" */
   .tallas-barra .btn-solo-falta {
-    order: 4;
-    flex: 1 1 100%;
-    padding: 10px 12px;
+    order: 0;
   }
 }

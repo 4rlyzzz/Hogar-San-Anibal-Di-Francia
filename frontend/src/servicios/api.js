@@ -221,6 +221,17 @@ export const borrarResidenteAPI = async (id, rev) => {
   return response.data;
 };
 
+// cuantas prendas debe tener cada niño: { polo, pantalon, calzado }
+export const getMinimosRoperiaAPI = async () => {
+  const response = await api.get('roperia/minimos/');
+  return response.data;
+};
+
+export const guardarMinimosRoperiaAPI = async (minimos) => {
+  const response = await api.put('roperia/minimos/', minimos);
+  return response.data;
+};
+
 // --- USUARIOS ---
 export const getUsuariosAPI = async () => {
   const response = await api.get('usuarios/');

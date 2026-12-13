@@ -10,7 +10,7 @@ import {
   descartarLote, problemasItem, productoDeItem, nombreItem, donadorDeItem, todosLosProductos, claveProducto, productoPorClave,
   opcionesActividad, abrirProducto, intentar, baseDe, categorias, personaDeItem, prepararDictado,
   tipoDeItem, esIngresoItem, ingresosDe, salidasDe, listaMezclada,
-  llevaPara, opcionesPara, opcionesGrupo, opcionesLugar, llevaVence,
+  llevaPara, opcionesPara, opcionesGrupo, opcionesLugar, llevaVence, vaAlRopero, disponibleEnLista,
 } from '../acciones.js';
 import { nombreCategoria, colorCategoria, textoDestino, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
 import { CATEGORIA as MERCH, esMerch, textoMerch, textoTipo, soles, nombreMedio, totalVenta, llevaProveedor } from '../logica/merch.js';
@@ -19,7 +19,7 @@ import { fechaVence } from '../logica/lotes.js';
 import { tipoDictado, avisoPresentacionDictada } from '../logica/dictado.js';
 import { reconocedorNavegador, crearLector } from '../servicios/captura.js';
 import {
-  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, EnArea, CampoVencimiento, CampoDonador, CampoPara, CampoDestino, CampoParaNino, CampoObservaciones,
+  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, EnArea, CampoVencimiento, CampoDonador, CampoPara, CampoDestino, CampoParaNino, AyudaCantidad, excede, CampoObservaciones,
 } from './Formulario.jsx';
 
 
@@ -85,9 +85,12 @@ export function ModalLoteManual() {
               <IconoBuscar />
               <input id="lote-buscar" type="search" maxLength={largos.busqueda} autoComplete="off" autoFocus placeholder="Buscar producto" value={busqueda} onChange={e => setBusqueda(e.target.value)} />
             </div>
-            <button type="button" className="btn btn-blanco lote-camara" data-accion="escanear" title="Escanear el código de barras con la cámara" onClick={abrirCodigo}>
-              <IconoCodigo /> <span className="lote-boton-texto">Escanear</span>
-            </button>
+            {/* la ropa no trae codigo de barras */}
+            {categoria !== 'Ropería' && (
+              <button type="button" className="btn btn-blanco lote-camara" data-accion="escanear" title="Escanear el código de barras con la cámara" onClick={abrirCodigo}>
+                <IconoCodigo /> <span className="lote-boton-texto">Escanear</span>
+              </button>
+            )}
             <button type="button" className="btn btn-blanco lote-camara" data-accion="dictar" title="Decir los productos con el micrófono" onClick={abrirVozLote}>
               <IconoMicrofono /> <span className="lote-boton-texto">Hablar</span>
             </button>
@@ -362,7 +365,7 @@ export function ModalLoteCodigo() {
               ))}
             </ul>
           )}
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <div className="modal-footer">
           <button type="button" className="btn btn-verde" data-accion="ver-lista" disabled={total === 0} onClick={abrirLista}>
@@ -646,7 +649,7 @@ export function ModalLoteVoz() {
             </div>
           )}
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Agregar a la lista" desactivado={procesando} />
       </form>
@@ -683,7 +686,7 @@ function FilaLote({ x, tipo }) {
   if (tipo === 'Ingreso' && x.vence !== undefined && (!merch || x.vence)) detalles.push(x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha de vencimiento');
   if (merch && textoMerchFila(x, tipo)) detalles.push(textoMerchFila(x, tipo));
   else if (tipo === 'Ingreso' && !merch && textoDonador(x)) detalles.push(textoDonador(x));
-  if (textoDestino(x)) detalles.push(textoDestino(x));
+  if (textoDestino(x)) detalles.push(vaAlRopero(x) ? `Va al ropero de ${x.para[0]}` : textoDestino(x));
   if (x.observaciones) detalles.push(x.observaciones);
   if (x.origen === 'voz' && producto) detalles.push(`Dijiste "${x.dicho}"`);
   if (x.origen === 'codigo') detalles.push(`Código ${x.codigoBarras}`);
@@ -751,7 +754,7 @@ export function ModalLoteLista({ modal }) {
             </section>
           ))}
           <button type="button" className="btn-anadir" data-accion="anadir" onClick={abrirBusqueda}>+ Añadir productos</button>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <div className="modal-footer">
@@ -783,9 +786,10 @@ function ConfirmarLote({ modal, onVolver }) {
     const { item, nuevo, categoria } = productoDeItem(x);
     const esIngreso = esIngresoItem(x);
     const antes = quedan.get(item) ?? item.cantidad;
-    const despues = redondear(antes + (esIngreso ? x.cantidad : -x.cantidad));
+    const alRopero = vaAlRopero(x);
+    const despues = alRopero ? antes : redondear(antes + (esIngreso ? x.cantidad : -x.cantidad));
     quedan.set(item, despues);
-    return { x, item, nuevo, antes, despues, esIngreso, merch: esMerch(categoria) };
+    return { alRopero, x, item, nuevo, antes, despues, esIngreso, merch: esMerch(categoria) };
   });
   const secciones = mezcla
     ? [['Ingreso', 'Ingresos', filas.filter(r => r.esIngreso)], ['Salida', 'Salidas', filas.filter(r => !r.esIngreso)]]
@@ -794,7 +798,7 @@ function ConfirmarLote({ modal, onVolver }) {
   const detalle = (x, merch, esIngreso) => [
     esIngreso && x.vence !== undefined && (!merch || x.vence) ? (x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha') : '',
     merch ? textoMerchFila(x, tipoDeItem(x)) : esIngreso ? textoDonador(x) : '',
-    textoDestino(x),
+    vaAlRopero(x) ? `Va al ropero de ${x.para[0]}` : textoDestino(x),
     x.observaciones,
   ].filter(Boolean).join(' · ');
   const ventas = redondear(salidasDe(lote).reduce((s, x) => s + (x.precio != null && x.cantidad ? totalVenta(x.precio, x.cantidad, x.igv) : 0), 0));
@@ -810,7 +814,7 @@ function ConfirmarLote({ modal, onVolver }) {
           <section key={t} className="lote-seccion">
             {titulo && <h3 className={`lote-seccion-titulo ${tipos[t].color}`}><span>{tipos[t].signo}</span> {titulo} <small>{filasSeccion.length}</small></h3>}
             <ul className="lote-resumen">
-              {filasSeccion.map(({ x, item, nuevo, antes, despues, merch, esIngreso }) => (
+              {filasSeccion.map(({ alRopero, x, item, nuevo, antes, despues, merch, esIngreso }) => (
                 <li key={x.id}>
                   <div>
                     <b>{item.nombre}{nuevo ? ' (producto nuevo)' : ''}</b>
@@ -820,7 +824,7 @@ function ConfirmarLote({ modal, onVolver }) {
                   </div>
                   <div className={`lote-cambio ${esIngreso ? 'ingreso' : 'salida'}`}>
                     <em>{tipos[esIngreso ? 'Ingreso' : 'Salida'].signo}{x.cantidad} {item.unidad}</em>
-                    <small>{antes} → {despues}</small>
+                    <small>{alRopero ? `Ropería sigue en ${antes}` : `${antes} → ${despues}`}</small>
                   </div>
                 </li>
               ))}
@@ -828,7 +832,7 @@ function ConfirmarLote({ modal, onVolver }) {
           </section>
         ))}
         {ventas > 0 && <p className="lote-total-ventas">Total de ventas: <b>{soles(ventas)}</b></p>}
-        <MensajeError texto={f.error} />
+        <MensajeError f={f} />
       </div>
 
       <Botones textoGuardar={`${confirmar} (${items.length})`} enviando={f.enviando} conCancelar={false} />
@@ -866,7 +870,7 @@ function merchInicial(x) {
 function conBorrador(x, b, actividades) {
   const donador = donadorInicial(x, actividades);
   const merch = merchInicial(x);
-  if (!b) return { donador, merch, vence: x.vence, para: x.para, destino: x.destino, lugar: x.lugar, observaciones: x.observaciones };
+  if (!b) return { donador, merch, vence: x.vence, para: x.para, destino: x.destino, lugar: x.lugar, motivo: x.motivo, observaciones: x.observaciones };
   const texto = campo => (typeof b[campo] === 'string' ? b[campo] : undefined);
   const numero = campo => (texto(campo) ? Number(texto(campo).replace(',', '.')) : null);
   const persona = tipo => ({ valor: texto(tipo) ?? '', nombre: texto(`${tipo}-nombre`) ?? '', telefono: texto(`${tipo}-telefono`) ?? '' });
@@ -886,6 +890,7 @@ function conBorrador(x, b, actividades) {
     vence: b['sin-vencimiento'] ? null : texto('vencimiento') || (x.vence ?? undefined),
     para,
     destino: texto('destino') ?? '',
+    motivo: (texto('motivo-baja') === 'otro' ? texto('motivo-baja-otro') : texto('motivo-baja')) ?? '',
     lugar: texto('destino') === 'grupo' ? texto('grupo') : texto('lugar') === 'otro' ? texto('lugar-otro') : texto('lugar'),
     observaciones: texto('observaciones') ?? '',
   };
@@ -998,6 +1003,8 @@ export function ModalLoteItem({ modal }) {
   const elegido = clave === 'nuevo' && x?.productoNuevo ? { item: x.productoNuevo, categoria: x.categoria, nuevo: true } : productoPorClave(clave);
   const decimales = elegido ? decimalesDe(elegido.item.unidad) : 2;
   const merch = Boolean(elegido && esMerch(elegido.categoria));
+  // con lo que entra en esta misma lista
+  const hay = !elegido || elegido.nuevo ? 0 : disponibleEnLista(elegido.item, elegido.categoria);
   const [cantidad, setCantidad] = useState(() => (typeof b?.cantidad === 'string' ? b.cantidad : x?.cantidad != null ? String(x.cantidad) : ''));
 
   // al cambiar de producto, corrige los decimales de lo escrito
@@ -1057,9 +1064,9 @@ export function ModalLoteItem({ modal }) {
 
           <div className="dos-columnas">
             <div className="campo">
-              <label htmlFor="cantidad">CANTIDAD{elegido ? ` (${elegido.item.unidad.toUpperCase()})` : ''}</label>
-              <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" defaultValue={x.cantidad ?? ''} autoFocus={Boolean(elegido)} onAviso={f.setError} onInput={e => setCantidad(e.target.value)} />
-              {elegido && !esIngreso && <small>Se pueden usar {disponible(elegido.item)}</small>}
+              <label htmlFor="cantidad">CANTIDAD{!esIngreso && elegido?.categoria === 'Ropería' && ' EN TOTAL'}{elegido ? ` (${elegido.item.unidad.toUpperCase()})` : ''}</label>
+              <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" defaultValue={x.cantidad ?? ''} autoFocus={Boolean(elegido)} onAviso={f.setError} onInput={e => setCantidad(e.target.value)} className={elegido && !esIngreso && excede(cantidad, hay) ? 'excede' : undefined} />
+              {elegido && !esIngreso && <AyudaCantidad cantidad={cantidad} hay={hay} unidad={elegido.item.unidad}>Se pueden usar {hay}</AyudaCantidad>}
             </div>
             {esIngreso && !merch && llevaVence(elegido?.categoria) && <CampoVencimiento inicial={inicial.vence} />}
             {esIngreso && merch && <CampoVenceMerch key={clave} item={elegido.item} inicial={inicial.vence} />}
@@ -1072,12 +1079,12 @@ export function ModalLoteItem({ modal }) {
               <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={inicial.donador} />
             </>
           )}
-          {!esIngreso && elegido?.categoria === 'Ropería' && <CampoDestino key={clave} ninos={opcionesPara('Ropería')} grupos={opcionesGrupo()} lugares={opcionesLugar()} inicial={inicial} />}
+          {!esIngreso && elegido?.categoria === 'Ropería' && <CampoDestino key={clave} ninos={opcionesPara('Ropería')} grupos={opcionesGrupo()} lugares={opcionesLugar()} inicial={inicial} item={elegido.item} cantidad={cantidad} hay={hay} />}
           {esIngreso && elegido?.categoria === 'Ropería' && <CampoParaNino key={clave} ninos={opcionesPara('Ropería')} inicial={inicial.para[0] ?? ''} />}
           {!esIngreso && llevaPara(elegido?.categoria) && elegido.categoria !== 'Ropería' && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={inicial.para} />}
           <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={inicial.observaciones} />
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <Botones textoGuardar="Guardar" />

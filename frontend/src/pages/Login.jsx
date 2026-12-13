@@ -60,7 +60,7 @@ export function Login() {
             </div>
           </div>
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
 
           <button type="submit" className="btn btn-verde login-entrar" disabled={cargando}>{cargando ? 'Entrando…' : 'Iniciar sesión'}</button>
         </form>

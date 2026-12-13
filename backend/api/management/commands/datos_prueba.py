@@ -37,7 +37,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework.views import APIView
 
 from api import categorias, movimientos
-from api.couchdb_service import COUCHDB_URL, DBS, _request, create_document, get_documents_by_type, slug
+from api.couchdb_service import COUCHDB_URL, BASES, _request, create_document, get_documents_by_type, slug
 from api.movimientos import ZONA, RegistrarMovimientoView
 from api.views import (
     CompradoresListCreateView, DonadoresListCreateView, InventarioListCreateView, ProveedoresListCreateView, ResidentesListCreateView,
@@ -264,9 +264,19 @@ ROPERIA = [
     ('calzado', '39', '', 1, [I(33, 2, None, 'ADRA Perú'), S(10, 1)]),
     ('calzado', '40', '', 2, [I(33, 3, None, 'ADRA Perú'), S(10, 1)]),
     ('calzado', '42', '', 1, [I(33, 1, None, 'ADRA Perú')]),
+    ('otro', 'M', 'Ropa interior', 6, [I(36, 20, None, 'Familia Torres Medina'), S(16, 8)]),
+    ('otro', '', 'Medias', 8, [I(36, 24, None, 'Familia Torres Medina'), S(16, 10)]),
+    ('otro', 'grande', 'Toalla', 6, [I(45, 15, None, 'Parroquia La Natividad', 'Navidad'), S(21, 4)]),
+    ('otro', '1 plaza y media', 'Frazada', 6, [I(45, 14, None, 'Parroquia La Natividad', 'Navidad'), S(25, 9)]),
+    ('otro', '1 plaza y media', 'Sábana', 6, [I(45, 12, None, 'Parroquia La Natividad', 'Navidad'), S(25, 4)]),
 ]
 # Tallas de ejemplo (nombres inventados: los reales los ingresa el hogar desde la app)
 # (nombre, casa, polo, pantalon, calzado (vacio = no requiere), nota)
+# cuantas prendas tiene ya cada uno (polos, pantalones, calzado): a unos les falta y a otros no
+TIENE = {
+    'Mateo': (1, 1, 0), 'Thiago': (1, 1, 0), 'Lucas': (1, 0, 0), 'Diego': (0, 1, 1), 'Samuel': (0, 0, 0), 'Andrés': (1, 1, 0),
+    'Bruno': (1, 0, 1), 'Carlos': (1, 1, 1), 'Daniel': (0, 1, 1), 'Esteban': (1, 1, 1), 'Felipe': (0, 0, 0), 'Hugo': (1, 1, 0),
+}
 RESIDENTES = [
     ('Mateo', 'Angelitos', 'S', '28', 'buzo', '', '', ''),
     ('Thiago', 'Angelitos', 'M', '30', 'buzo', '', '', ''),
@@ -410,13 +420,15 @@ class Command(BaseCommand):
                     datos.update(envase=envase[0], contenido=envase[1], medida=envase[2])
                 eventos += self._crear(datos, movs, merch=False)
         for prenda, talla, detalle, minimo, movs in ROPERIA:
-            nombre = f"{categorias.PRENDAS[prenda]} talla {talla} {detalle}".strip()
+            nombre = categorias.nombre_prenda({'prenda': prenda, 'talla': talla, 'detalle': detalle})
             eventos += self._crear({'categoria': 'Ropería', 'nombre': nombre, 'prenda': prenda, 'talla': talla, 'detalle': detalle,
+                                    'unidad': 'pares' if detalle == 'Medias' else None,
                                     'stock_minimo': minimo}, movs, merch=False)
         hechos = sum(1 for n, casa, polo, pantalon, pantalon_tipo, calzado, calzado_tipo, nota in RESIDENTES
                      if self._post(ResidentesListCreateView, '/api/residentes/', {
                          'nombre': n, 'casa': casa, 'polo': polo, 'pantalon': pantalon, 'pantalonTipo': pantalon_tipo,
-                         'calzado': calzado, 'calzadoTipo': calzado_tipo, 'nota': nota}, saltar_repetido=True))
+                         'calzado': calzado, 'calzadoTipo': calzado_tipo, 'nota': nota,
+                         'tiene': dict(zip(categorias.PRENDAS_POR_NINO, TIENE[n]))}, saltar_repetido=True))
         self.stdout.write(f'Tallas: {hechos} nuevos')
         for datos, movs in MERCH:
             eventos += self._crear({'categoria': 'Merchandising', **datos}, movs, merch=True)
@@ -451,7 +463,7 @@ class Command(BaseCommand):
         if not si and input('¿Borrar todo y cargar los datos de prueba? [s/N] ').strip().lower() not in ('s', 'si', 'sí'):
             raise CommandError('Cancelado: no se borro nada')
 
-        for base in DBS.values():
+        for base in BASES:
             datos, status = _request('GET', f'{COUCHDB_URL}/{base}/_all_docs')
             if status != 200:
                 raise CommandError(f'No se pudo leer {base} ({status}): ¿corrio setup_couch? ¿esta encendida CouchDB?')

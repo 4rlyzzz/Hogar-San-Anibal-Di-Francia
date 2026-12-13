@@ -4,7 +4,7 @@ import { ModalLoteManual, ModalLoteCodigo, ModalLoteVoz, ModalLoteLista, ModalLo
 import { PanelProducto, PanelMovimiento, PanelDonador, PanelPersona, PanelActividad } from './Paneles.jsx';
 import { MenuMas } from './MenuMas.jsx';
 import { ModalEditarMerch, ModalPersona } from './Merch.jsx';
-import { ModalPedidoRoperia, ModalTallaRoperia } from './Roperia.jsx';
+import { ModalPedidoRoperia, ModalTallaRoperia, ModalMinimosRoperia } from './Roperia.jsx';
 
 const ventanas = {
   movimiento: ModalMovimiento,
@@ -24,6 +24,7 @@ const ventanas = {
   residente: ModalResidente,
   'pedido-roperia': ModalPedidoRoperia,
   'talla-roperia': ModalTallaRoperia,
+  'minimos-roperia': ModalMinimosRoperia,
   'lote-manual': ModalLoteManual,
   'lote-codigo': ModalLoteCodigo,
   'lote-voz': ModalLoteVoz,

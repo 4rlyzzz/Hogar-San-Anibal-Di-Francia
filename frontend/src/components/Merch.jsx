@@ -383,7 +383,7 @@ export function ModalEditarMerch({ modal }) {
             <textarea id="descripcion" name="descripcion" rows={2} maxLength={largos.descripcion} defaultValue={item.descripcion} />
           </div>
           <p className="ajuste-nota">El nuevo precio vale para las próximas ventas: las ya registradas conservan el suyo.</p>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Guardar cambios" enviando={f.enviando} />
       </form>
@@ -422,7 +422,7 @@ export function ModalPersona({ modal }) {
             <label htmlFor="nuevo-observaciones">OBSERVACIONES (OPCIONAL)</label>
             <textarea id="nuevo-observaciones" name="nuevo-observaciones" rows={2} maxLength={largos.observaciones} placeholder={esProveedor ? 'Ej. pide adelanto' : 'Ej. compra cada Navidad'} />
           </div>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar={`Agregar ${p.singular}`} enviando={f.enviando} />
       </form>
