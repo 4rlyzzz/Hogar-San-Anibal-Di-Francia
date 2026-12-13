@@ -10,16 +10,16 @@ import {
   descartarLote, problemasItem, productoDeItem, nombreItem, donadorDeItem, todosLosProductos, claveProducto, productoPorClave,
   opcionesActividad, abrirProducto, intentar, baseDe, categorias, personaDeItem, prepararDictado,
   tipoDeItem, esIngresoItem, ingresosDe, salidasDe, listaMezclada,
-  llevaPara, opcionesPara, llevaVence,
+  llevaPara, opcionesPara, opcionesGrupo, opcionesLugar, llevaVence,
 } from '../acciones.js';
-import { nombreCategoria, colorCategoria, textoPara, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
+import { nombreCategoria, colorCategoria, textoDestino, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
 import { CATEGORIA as MERCH, esMerch, textoMerch, textoTipo, soles, nombreMedio, totalVenta, llevaProveedor } from '../logica/merch.js';
 import { CamposIngresoMerch, CamposSalidaMerch, CampoVenceMerch, textoFilaMerch } from './Merch.jsx';
 import { fechaVence } from '../logica/lotes.js';
 import { tipoDictado, avisoPresentacionDictada } from '../logica/dictado.js';
 import { reconocedorNavegador, crearLector } from '../servicios/captura.js';
 import {
-  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, EnArea, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones,
+  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, EnArea, CampoVencimiento, CampoDonador, CampoPara, CampoDestino, CampoParaNino, CampoObservaciones,
 } from './Formulario.jsx';
 
 
@@ -683,7 +683,7 @@ function FilaLote({ x, tipo }) {
   if (tipo === 'Ingreso' && x.vence !== undefined && (!merch || x.vence)) detalles.push(x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha de vencimiento');
   if (merch && textoMerchFila(x, tipo)) detalles.push(textoMerchFila(x, tipo));
   else if (tipo === 'Ingreso' && !merch && textoDonador(x)) detalles.push(textoDonador(x));
-  if (x.para.length) detalles.push(`Para ${textoPara(x)}`);
+  if (textoDestino(x)) detalles.push(textoDestino(x));
   if (x.observaciones) detalles.push(x.observaciones);
   if (x.origen === 'voz' && producto) detalles.push(`Dijiste "${x.dicho}"`);
   if (x.origen === 'codigo') detalles.push(`Código ${x.codigoBarras}`);
@@ -794,7 +794,7 @@ function ConfirmarLote({ modal, onVolver }) {
   const detalle = (x, merch, esIngreso) => [
     esIngreso && x.vence !== undefined && (!merch || x.vence) ? (x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha') : '',
     merch ? textoMerchFila(x, tipoDeItem(x)) : esIngreso ? textoDonador(x) : '',
-    x.para.length ? `Para ${textoPara(x)}` : '',
+    textoDestino(x),
     x.observaciones,
   ].filter(Boolean).join(' · ');
   const ventas = redondear(salidasDe(lote).reduce((s, x) => s + (x.precio != null && x.cantidad ? totalVenta(x.precio, x.cantidad, x.igv) : 0), 0));
@@ -866,7 +866,7 @@ function merchInicial(x) {
 function conBorrador(x, b, actividades) {
   const donador = donadorInicial(x, actividades);
   const merch = merchInicial(x);
-  if (!b) return { donador, merch, vence: x.vence, para: x.para, observaciones: x.observaciones };
+  if (!b) return { donador, merch, vence: x.vence, para: x.para, destino: x.destino, lugar: x.lugar, observaciones: x.observaciones };
   const texto = campo => (typeof b[campo] === 'string' ? b[campo] : undefined);
   const numero = campo => (texto(campo) ? Number(texto(campo).replace(',', '.')) : null);
   const persona = tipo => ({ valor: texto(tipo) ?? '', nombre: texto(`${tipo}-nombre`) ?? '', telefono: texto(`${tipo}-telefono`) ?? '' });
@@ -885,6 +885,8 @@ function conBorrador(x, b, actividades) {
     },
     vence: b['sin-vencimiento'] ? null : texto('vencimiento') || (x.vence ?? undefined),
     para,
+    destino: texto('destino') ?? '',
+    lugar: texto('destino') === 'grupo' ? texto('grupo') : texto('lugar') === 'otro' ? texto('lugar-otro') : texto('lugar'),
     observaciones: texto('observaciones') ?? '',
   };
 }
@@ -1070,7 +1072,9 @@ export function ModalLoteItem({ modal }) {
               <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={inicial.donador} />
             </>
           )}
-          {!esIngreso && llevaPara(elegido?.categoria) && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={inicial.para} textos={elegido.categoria === 'Ropería' ? 'roperia' : 'salud'} />}
+          {!esIngreso && elegido?.categoria === 'Ropería' && <CampoDestino key={clave} ninos={opcionesPara('Ropería')} grupos={opcionesGrupo()} lugares={opcionesLugar()} inicial={inicial} />}
+          {esIngreso && elegido?.categoria === 'Ropería' && <CampoParaNino key={clave} ninos={opcionesPara('Ropería')} inicial={inicial.para[0] ?? ''} />}
+          {!esIngreso && llevaPara(elegido?.categoria) && elegido.categoria !== 'Ropería' && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={inicial.para} />}
           <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={inicial.observaciones} />
 
           <MensajeError texto={f.error} />

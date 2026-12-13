@@ -28,7 +28,7 @@ export function CampoPersona({ tipo, obligatorio = false, inicial = {} }) {
     <>
       <div className="campo">
         <label htmlFor={tipo}>{p.singular.toUpperCase()}{obligatorio ? '' : ' (OPCIONAL)'}</label>
-        <Desplegable id={tipo} name={tipo} opciones={opciones} valor={elegido} onChange={setElegido} />
+        <Desplegable id={tipo} name={tipo} buscar={`Buscar ${p.singular}`} opciones={opciones} valor={elegido} onChange={setElegido} />
       </div>
       <div className="dos-columnas" hidden={elegido !== 'nuevo'}>
         <div className="campo">

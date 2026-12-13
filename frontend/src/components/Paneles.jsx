@@ -11,7 +11,7 @@ import { esMerch, textoTipo, textoPrecio, soles, nombreMedio, nombreComprobante,
 import { personas, movimientosDePersona, montoDe, tiposDe } from '../logica/personas.js';
 import {
   nombreCategoria, colorVencimiento, textoCambio, textoStock, textoPresentacion, textoTotal, disponible, stockAntes,
-  movimientosEntre, iniciales, fechaDe, fechaLarga, textoFecha, tiempoRelativo, mismoId, textoPara,
+  movimientosEntre, iniciales, fechaDe, fechaLarga, textoFecha, tiempoRelativo, mismoId, textoPara, textoDestino,
   subcategoriasInventario, nombreSubcategoria,
 } from '../logica/comunes.js';
 import { fechaVence } from '../logica/lotes.js';
@@ -200,7 +200,7 @@ export function PanelProducto({ modal }) {
 // ---------- detalle de un movimiento ----------
 // nombre visible de cada campo
 const etiquetasMovimiento = {
-  responsable: 'Responsable', donador: 'Donado por', actividad: 'Actividad', para: 'Para (niño/a)', motivo: 'Motivo', nota: 'Detalle',
+  responsable: 'Responsable', donador: 'Donado por', actividad: 'Actividad', destino: 'A dónde fue', para: 'Para (niño/a)', motivo: 'Motivo', nota: 'Detalle',
   proveedor: 'Proveedor', taller: 'Elaborado por', comprador: 'Comprador', costoUnitario: 'Costo de compra c/u', costoTotal: 'Costo de compra total',
   costoMateriales: 'Costo de materiales', precioUnitario: 'Precio de venta c/u', subtotal: 'Subtotal', montoIgv: 'IGV (18%)', total: 'Total', medioPago: 'Medio de pago',
   comprobanteTipo: 'Comprobante', loteCodigo: 'Lote del fabricante',
@@ -216,14 +216,17 @@ function textoCampo(campo, valor, fila) {
   if (campo === 'lotes') return valor.map(l => `Lote del ${l.ingreso}: ${l.cantidad} ${fila.unidad}`).join(' · ');
   if (campo === 'vence') return fechaVence(valor);
   if (campo === 'para') return textoPara(fila);
+  if (campo === 'destino') return textoDestino(fila);
   return String(valor);
 }
+
+const destinoAparte = fila => ['hogar', 'grupo', 'lugar'].includes(fila.destino);
 
 // solo los campos para leer, en este orden (los internos como producto_id o canal no se muestran)
 function DatosMovimiento({ fila }) {
   // no muestra listas vacias
   const filas = Object.keys(etiquetasMovimiento)
-    .map(campo => [campo, fila[campo]])
+    .map(campo => [campo, campo === 'destino' && !destinoAparte(fila) ? '' : fila[campo]])
     .filter(([, valor]) => valor !== '' && valor != null && !(Array.isArray(valor) && !valor.length))
     .filter(([campo]) => fila.igv || (campo !== 'subtotal' && campo !== 'montoIgv'));
   if (filas.length === 0) return null;

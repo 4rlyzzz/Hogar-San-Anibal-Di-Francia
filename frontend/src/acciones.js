@@ -288,10 +288,14 @@ async function crearProductoBD(nuevo, categoria) {
 // el producto queda como lo dejo el servidor; si lo rechaza (otra persona saco antes, por ejemplo),
 // el producto se pone al dia y se lanza Invalido con el motivo, para mostrarlo en la ventana
 async function enviarMovimiento(item, peticion) {
+  return (await enviarMovimientos(item, peticion))[0];
+}
+
+async function enviarMovimientos(item, peticion) {
   try {
-    const { producto, movimiento } = await enviarMovimientoAPI({ canal: 'manual', ...peticion, producto_id: item.id });
+    const { producto, movimiento, movimientos } = await enviarMovimientoAPI({ canal: 'manual', ...peticion, producto_id: item.id });
     actualizarProducto(item, producto);
-    return movimientoDesdeDoc(movimiento);
+    return (movimientos ?? [movimiento]).map(movimientoDesdeDoc);
   } catch (err) {
     const datos = err.response?.data;
     if (datos?.producto) {
@@ -304,8 +308,8 @@ async function enviarMovimiento(item, peticion) {
 }
 
 // el movimiento nuevo va arriba del historial
-function agregarAlHistorial(fila) {
-  estado.historial.unshift(fila);
+function agregarAlHistorial(...filas) {
+  estado.historial.unshift(...filas.reverse());
   refrescar();
 }
 
@@ -848,7 +852,7 @@ export function opcionesActividad() {
 }
 
 // niños de la lista y los agregados
-// en que salidas se pregunta para quien: Salud (la medicina de cada uno) y Ropería (opcional: la prenda que se le dio)
+// en que salidas se pregunta para quien: Salud (la medicina de cada uno) y Ropería (a dónde va la ropa)
 // Higiene y Limpieza no: son de uso de toda la casa
 export const llevaPara = categoria => categoria === 'Salud' || categoria === 'Ropería';
 
@@ -864,6 +868,50 @@ export function opcionesPara(categoria) {
 export function opcionesNinos() {
   const agregados = estado.historial.flatMap(ninosDe).filter(n => !ninos.includes(n));
   return [...ninos, ...[...new Set(agregados)].sort((a, b) => a.localeCompare(b))];
+}
+
+export function opcionesGrupo() {
+  return [...new Set([...casasSugeridas, ...estado.residentes.map(r => r.casa).filter(Boolean)])];
+}
+
+export function opcionesLugar() {
+  const usados = estado.historial.filter(f => f.destino === 'lugar' && f.lugar).map(f => f.lugar);
+  return [...new Set(['Cáritas', ...usados.sort((a, b) => a.localeCompare(b))])];
+}
+
+function leerDestino(v) {
+  const destino = v.destino ?? 'hogar';
+  if (!permitido(destino, ['hogar', 'grupo', 'ninos', 'lugar'])) falla('Elige a dónde va.', 'destino');
+  if (destino === 'grupo') {
+    if (!permitido(v.grupo ?? '', opcionesGrupo())) falla('Elige el grupo.', 'grupo');
+    return { destino, lugar: v.grupo, para: [] };
+  }
+  if (destino === 'lugar') {
+    if (v.lugar === 'otro') {
+      const nuevo = leer(v, 'lugar-otro', reglas.lugar);
+      return { destino, lugar: opcionesLugar().find(l => l.toLowerCase() === nuevo.toLowerCase()) ?? nuevo, para: [] };
+    }
+    if (!permitido(v.lugar ?? '', opcionesLugar())) falla('Elige el lugar.', 'lugar');
+    return { destino, lugar: v.lugar, para: [] };
+  }
+  if (destino === 'ninos') {
+    const para = leerPara(v, 'Ropería');
+    if (!para.length) falla('Elige para quién es.', 'para');
+    return { destino, lugar: '', para };
+  }
+  return { destino, lugar: '', para: [] };
+}
+
+function leerParaNino(v) {
+  const nino = typeof v.para === 'string' ? v.para : '';
+  if (!nino) return [];
+  if (!permitido(nino, opcionesPara('Ropería'))) falla('Elige el niño de la lista.', 'para');
+  return [nino];
+}
+
+function leerDestinoDe(categoria, esIngreso, v) {
+  if (categoria === 'Ropería') return esIngreso ? { destino: '', lugar: '', para: leerParaNino(v) } : leerDestino(v);
+  return { destino: '', lugar: '', para: llevaPara(categoria) && !esIngreso ? leerPara(v, categoria) : [] };
 }
 
 // ---------- productos parecidos ----------
@@ -1206,7 +1254,7 @@ export function revisarMovimiento(modal, v) {
 
   // vencimiento del lote nuevo
   const vence = tipo === 'Ingreso' && llevaVence(categoria) ? leerVencimiento(v) : null;
-  const para = llevaPara(categoria) && tipo === 'Salida' ? leerPara(v, categoria) : [];
+  const { destino, lugar, para } = leerDestinoDe(categoria, tipo === 'Ingreso', v);
 
   let donador = { nombre: '', nuevo: null };
   let actividad = '';
@@ -1216,7 +1264,7 @@ export function revisarMovimiento(modal, v) {
   }
 
   const plan = tipo === 'Salida' ? planDescuento(item, cantidad) : [];
-  return { cantidad, vence, plan, donador, actividad, para, observaciones, esSalud: categoria === 'Salud' };
+  return { cantidad, vence, plan, donador, actividad, para, destino, lugar, observaciones, esSalud: categoria === 'Salud' };
 }
 
 // paso 2: el servidor lo guarda con el stock de ese momento
@@ -1229,13 +1277,14 @@ export async function confirmarMovimiento(modal, datos) {
     proveedor: await personaDeMovimiento('proveedor', datos.merch.proveedor),
     comprador: await personaDeMovimiento('comprador', datos.merch.comprador),
   });
-  const fila = await enviarMovimiento(item, {
+  const filas = await enviarMovimientos(item, {
     tipo: tipo === 'Salida' ? 'salida' : 'ingreso', cantidad: datos.cantidad, vence: datos.vence ?? null,
-    donador, actividad: donador ? datos.actividad : '', para: datos.para, observaciones: datos.observaciones, ...merch,
+    donador, actividad: donador ? datos.actividad : '', para: datos.para, destino: datos.destino || undefined, lugar: datos.lugar, observaciones: datos.observaciones, ...merch,
   });
-  agregarAlHistorial(fila);
+  agregarAlHistorial(...filas);
   if (estado.modal === modal) estado.modal = null;
-  mostrarToast(`${tipo === 'Salida' ? 'Salida guardada' : 'Ingreso guardado'} · ${item.nombre}: quedan ${item.cantidad} ${item.unidad}`);
+  const guardado = filas.length > 1 ? `Pasó al ropero de ${datos.para[0].replace(/ \(.*\)$/, '')}` : tipo === 'Salida' ? 'Salida guardada' : 'Ingreso guardado';
+  mostrarToast(`${guardado} · ${item.nombre}: quedan ${item.cantidad} ${item.unidad}`);
 }
 
 // ---------- producto nuevo ----------
@@ -2116,7 +2165,7 @@ let siguienteItem = 1;
 function nuevoItem(datos) {
   return {
     id: siguienteItem++, tipo: estado.lote?.tipo ?? 'Ingreso', origen: 'manual', categoria: null, productoId: null, productoNuevo: null, dudas: [], cantidad: null, vence: undefined,
-    donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], observaciones: '', dicho: '', nombreDicho: '', codigoBarras: '', avisos: {},
+    donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '', observaciones: '', dicho: '', nombreDicho: '', codigoBarras: '', avisos: {},
     ...merchVacioItem(),
     ...datos,
   };
@@ -2537,7 +2586,7 @@ export function guardarItem(modal, v) {
       return { [tipo]: String(listaPersona(tipo).find(d => d.nombre === leido.nombre)?.id ?? ''), [`${tipo}Nuevo`]: null };
     };
     Object.assign(x, base, merchVacioItem(), {
-      vence: esIngreso ? m.vence : undefined, donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [],
+      vence: esIngreso ? m.vence : undefined, donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '',
       ...(esIngreso ? persona('proveedor') : persona('comprador')),
       costo: m.costo ?? null, costoMateriales: m.costoMateriales ?? null, taller: m.taller ?? '', loteCodigo: m.loteCodigo ?? '',
       precio: m.precio ?? null, igv: Boolean(m.igv), medioPago: m.medioPago ?? '', comprobanteTipo: m.comprobanteTipo, comprobanteNumero: m.comprobanteNumero,
@@ -2549,9 +2598,9 @@ export function guardarItem(modal, v) {
   // ropería: sin fecha (undefined: no se muestra "Sin fecha" en la lista)
   const vence = esIngreso && llevaVence(categoria) ? leerVencimiento(v) : undefined;
   const donador = esIngreso ? leerDonadorItem(v, x) : { donador: '', donadorNuevo: null, actividad: '' };
-  const para = !esIngreso && llevaPara(categoria) ? leerPara(v, categoria) : [];
+  const { destino, lugar, para } = leerDestinoDe(categoria, esIngreso, v);
 
-  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para, borrador: null });
+  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para, destino, lugar, borrador: null });
 
   abrirLista();
 }
@@ -2641,13 +2690,13 @@ async function guardarFilas(modal) {
         donador = donadoresNuevos.get(clave);
       } else if (tipo === 'Ingreso') donador = donadorDeItem(x);
 
-      const fila = await enviarMovimiento(item, {
+      const filas = await enviarMovimientos(item, {
         tipo: tipo === 'Salida' ? 'salida' : 'ingreso', cantidad: x.cantidad, vence: x.vence ?? null,
-        donador, actividad: donador ? x.actividad : '', para: x.para, observaciones: x.observaciones, canal: x.origen, inicial: nuevo, ...merch,
+        donador, actividad: donador ? x.actividad : '', para: x.para, destino: x.destino || undefined, lugar: x.lugar, observaciones: x.observaciones, canal: x.origen, inicial: nuevo, ...merch,
         // la proxima vez el codigo ya se reconoce
         ...(x.codigoBarras && !productoPorCodigo(x.codigoBarras) && { codigo_barras: x.codigoBarras }),
       });
-      agregarAlHistorial(fila);
+      agregarAlHistorial(...filas);
       lote.items = lote.items.filter(o => o !== x);
     } catch (err) {
       if (!(err instanceof Invalido)) console.error('No se pudo guardar una fila:', err);

@@ -899,6 +899,10 @@
     display: flex;
   }
 
+  .desplegable-buscar input {
+    font-size: 16px;
+  }
+
   .pedido-compu {
     display: none;
   }

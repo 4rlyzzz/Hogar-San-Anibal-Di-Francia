@@ -1,4 +1,4 @@
-import { fechaDe, ninosDe, textoPara, mediosPago, inventarios, inventarioDe, subcategorias as subcategoriasInventarios, nombreSubcategoria as nombreSubInventario } from './comunes.js';
+import { fechaDe, ninosDe, textoPara, textoDestino, mediosPago, inventarios, inventarioDe, subcategorias as subcategoriasInventarios, nombreSubcategoria as nombreSubInventario } from './comunes.js';
 import { tipoDeMovimiento, tiposMerch } from './merch.js';
 
 export function filtrosHistorialVacios() {
@@ -43,7 +43,7 @@ export function filtrarHistorial(estado) {
       if (hasta && fecha > hasta) return false;
     }
 
-    return [fila.insumo, fila.insumoOriginal, fila.responsable, fila.donador, fila.proveedor, fila.comprador, textoPara(fila), fila.observaciones]
+    return [fila.insumo, fila.insumoOriginal, fila.responsable, fila.donador, fila.proveedor, fila.comprador, textoPara(fila), textoDestino(fila), fila.observaciones]
       .join(' ').toLowerCase().includes(texto);
   });
   return f.orden === 'antiguos' ? filas.reverse() : filas;

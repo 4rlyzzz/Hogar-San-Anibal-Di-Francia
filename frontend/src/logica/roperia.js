@@ -29,6 +29,20 @@ const tipoNormal = t => limpio(t).toLowerCase();
 
 export const nombreConGrupo = r => (r.casa ? `${r.nombre} (${r.casa})` : r.nombre);
 
+export function opcionesPorCasa(nombres) {
+  const grupos = new Map();
+  for (const n of nombres) {
+    const partes = n.match(/^(.+) \((.+)\)$/);
+    const casa = partes?.[2] ?? 'Sin grupo';
+    if (!grupos.has(casa)) grupos.set(casa, []);
+    grupos.get(casa).push([n, partes?.[1] ?? n]);
+  }
+  const lugar = c => (c === 'Sin grupo' ? 2 : casasSugeridas.includes(c) ? 0 : 1);
+  return [...grupos]
+    .sort(([a], [b]) => lugar(a) - lugar(b) || casasSugeridas.indexOf(a) - casasSugeridas.indexOf(b) || a.localeCompare(b))
+    .flatMap(([casa, lista]) => [[null, casa], ...lista.sort((a, b) => a[1].localeCompare(b[1]))]);
+}
+
 // residente como lo usa la pantalla
 export function residenteDesdeDoc(doc) {
   return {
@@ -67,7 +81,7 @@ const tipoQueCubre = (detalle, pedidos) => pedidos
 const sirve = (detalle, tipo) => ` ${tipoNormal(detalle)} `.includes(` ${tipo} `);
 
 // ¿Qué falta? Por cada prenda y talla: cuantos la usan (1 por persona), cuantas hay y la diferencia.
-// quien usa overol necesita un overol: un buzo de su talla no le sirve.
+// quien prefiere overol recibe primero un overol; si no hay, cualquiera de su talla.
 // a quien no tiene tipo anotado le sirve cualquiera de su talla (primero las que no pidio nadie mas)
 // residentes: los de Tallas; productos: los de Ropería (con prenda, talla, detalle y cantidad)
 // -> [{ prenda, titulo, filas: [{ talla, usan, quienes, hay, diferencia, estado: 'falta'|'justo'|'sobra' }] }]
@@ -104,12 +118,16 @@ function repartir({ talla, personas, stock }) {
     l.para.push(quien.nombre);
     return true;
   };
-  const quienes = personas.map(p => ({ ...p, cubierto: false }));
+  const quienes = personas.map(p => ({ ...p, cubierto: false, otroTipo: false }));
   for (const q of quienes.filter(x => x.tipo).sort((a, b) => b.tipo.length - a.tipo.length)) {
     q.cubierto = tomar(q, l => sirve(l.detalle, q.tipo));
   }
   for (const q of quienes.filter(x => !x.tipo)) {
+    q.cubierto = tomar(q, l => !l.pedida);
+  }
+  for (const q of quienes.filter(x => !x.cubierto)) {
     q.cubierto = tomar(q, l => !l.pedida) || tomar(q, () => true);
+    q.otroTipo = q.cubierto && Boolean(q.tipo);
   }
   const hay = stock.reduce((t, s) => t + s.cantidad, 0);
   const faltan = quienes.filter(q => !q.cubierto).length;
@@ -121,7 +139,7 @@ function repartir({ talla, personas, stock }) {
     talla, usan: quienes.length, hay, faltan, sobran, diferencia,
     estado: faltan ? 'falta' : sobran ? 'sobra' : 'justo',
     quienes, faltanPorTipo,
-    noSirven: faltan ? sobran : 0,
+    otroTipo: quienes.filter(q => q.otroTipo),
     stock: libres.map(({ id, nombre, cantidad, para }) => ({ id, nombre, cantidad, para })),
   };
 }
@@ -139,19 +157,19 @@ export function detalleFalta(f) {
 }
 
 export function notaFalta(f) {
-  if (f.estado !== 'falta') return '';
-  if (f.noSirven) {
-    if (f.noSirven === 1 && f.hay === 1) return f.faltan === 1 ? 'El que hay no le sirve' : 'El que hay no les sirve';
-    return `Hay ${f.noSirven} que no ${f.faltan === 1 ? 'le' : 'les'} ${f.noSirven === 1 ? 'sirve' : 'sirven'}`;
+  if (f.estado !== 'falta') {
+    const otros = f.otroTipo ?? [];
+    if (otros.length === 1) return `${otros[0].nombre} prefiere ${otros[0].tipo}`;
+    return otros.length ? `${otros.length} prefieren otro tipo` : '';
   }
   const tipos = Object.entries(f.faltanPorTipo ?? {});
   if (!tipos.length) return '';
   if (tipos.length === 1) {
     const [tipo, n] = tipos[0];
-    if (n === f.faltan) return `${n === 1 ? 'Debe' : 'Deben'} ser ${tipo}`;
-    return `${n} ${n === 1 ? 'debe' : 'deben'} ser ${tipo}`;
+    if (n === f.faltan) return `${n === 1 ? 'Prefiere' : 'Prefieren'} ${tipo}`;
+    return `${n} ${n === 1 ? 'prefiere' : 'prefieren'} ${tipo}`;
   }
-  return tipos.map(([t, n]) => `${n} ${t}`).join(', ');
+  return `Prefieren ${tipos.map(([t, n]) => `${n} ${t}`).join(', ')}`;
 }
 
 export function pedidoPorPrenda(grupos) {

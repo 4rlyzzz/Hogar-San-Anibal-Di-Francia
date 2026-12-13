@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   nombrePrenda, unidadPrenda, ordenTallas, necesidades, textoPedido, residenteDesdeDoc, nombreConGrupo, textoQuienes, nombreFila,
-  notaFalta, pedidoPorPrenda, resumenPedido, faltanPorResidente,
+  notaFalta, pedidoPorPrenda, resumenPedido, faltanPorResidente, opcionesPorCasa,
 } from '../src/logica/roperia.js';
 import { categoriaDeBase, colorCategoria, inventarioDe, textoPresentacion } from '../src/logica/comunes.js';
 
@@ -57,7 +57,7 @@ test('cada inventario se lee bien de la base', () => {
   assert.equal(colorCategoria('Ropería'), 'rosa');
 });
 
-test('una fila por talla: quien usa overol necesita un overol, un buzo de su talla no cuenta', () => {
+test('una fila por talla: el tipo es una preferencia, si no hay se le da otro de su talla', () => {
   const residentes = [
     { id: 'a', nombre: 'Ana', pantalon: '28', pantalonTipo: 'Buzo' },
     { id: 'b', nombre: 'Beto', pantalon: '28', pantalonTipo: 'buzo', calzado: '36', calzadoTipo: 'botines de caña alta' },
@@ -70,17 +70,32 @@ test('una fila por talla: quien usa overol necesita un overol, un buzo de su tal
   ];
   const [, pantalones, calzado] = necesidades(residentes, productos);
   const [p28] = pantalones.filas;
-  assert.deepEqual([p28.talla, p28.usan, p28.hay, p28.faltan, p28.estado], ['28', 3, 3, 1, 'falta']);
-  assert.deepEqual(p28.quienes.map(q => [q.nombre, q.tipo, q.cubierto]), [['Ana', 'buzo', true], ['Beto', 'buzo', true], ['Caro', 'overol', false]]);
-  assert.deepEqual(p28.faltanPorTipo, { overol: 1 });
-  assert.deepEqual(p28.stock, [{ id: undefined, nombre: 'Pantalón talla 28 Buzo', cantidad: 3, para: ['Ana', 'Beto'] }]);
-  assert.equal(notaFalta(p28), 'Hay 1 que no le sirve');
+  assert.deepEqual([p28.talla, p28.usan, p28.hay, p28.faltan, p28.estado], ['28', 3, 3, 0, 'justo']);
+  assert.deepEqual(p28.quienes.map(q => [q.nombre, q.tipo, q.cubierto, q.otroTipo]), [['Ana', 'buzo', true, false], ['Beto', 'buzo', true, false], ['Caro', 'overol', true, true]]);
+  assert.deepEqual(p28.stock, [{ id: undefined, nombre: 'Pantalón talla 28 Buzo', cantidad: 3, para: ['Ana', 'Beto', 'Caro'] }]);
+  assert.equal(notaFalta(p28), 'Caro prefiere overol');
   assert.equal(nombreFila('pantalon', p28), 'Pantalón 28');
 
-  assert.deepEqual(calzado.filas.map(f => [f.talla, f.usan, f.hay, f.estado]), [['36', 1, 1, 'falta'], ['40', 1, 1, 'justo']]);
-  assert.equal(notaFalta(calzado.filas[0]), 'El que hay no le sirve');
-  assert.deepEqual(textoPedido([pantalones, calzado]), ['1 pantalón talla 28 (overol)', '1 par de calzado talla 36 (botines de caña alta)']);
-  assert.deepEqual([...faltanPorResidente([pantalones, calzado])].map(([id, p]) => [id, [...p]]), [['c', ['pantalon']], ['b', ['calzado']]]);
+  assert.deepEqual(calzado.filas.map(f => [f.talla, f.usan, f.hay, f.estado]), [['36', 1, 1, 'justo'], ['40', 1, 1, 'justo']]);
+  assert.equal(notaFalta(calzado.filas[0]), 'Beto prefiere botines de caña alta');
+  assert.deepEqual(textoPedido([pantalones, calzado]), []);
+  assert.deepEqual([...faltanPorResidente([pantalones, calzado])], []);
+});
+
+test('sin nada de su talla: falta, con su preferencia anotada', () => {
+  const residentes = [
+    { id: 'c', nombre: 'Caro', pantalon: '28', pantalonTipo: 'overol' },
+    { id: 'd', nombre: 'Dani', pantalon: '28', pantalonTipo: 'overol' },
+    { id: 'e', nombre: 'Eva', pantalon: '28' },
+  ].map(residenteDesdeDoc);
+  const [, pantalones] = necesidades(residentes, []);
+  const [f] = pantalones.filas;
+  assert.deepEqual([f.faltan, f.faltanPorTipo], [3, { overol: 2 }]);
+  assert.equal(notaFalta(f), '2 prefieren overol');
+  assert.deepEqual(textoPedido([pantalones]), ['3 pantalones talla 28 (2 overol)']);
+  assert.deepEqual([...faltanPorResidente([pantalones]).keys()], ['c', 'd', 'e']);
+  const [, solo] = necesidades(residentes.slice(0, 1), []);
+  assert.equal(notaFalta(solo.filas[0]), 'Prefiere overol');
 });
 
 test('lo que sobra de un tipo cubre a quien no tiene tipo, sin quitarle a quien lo pidio', () => {
@@ -121,7 +136,7 @@ test('lo que hay que pedir, por prenda', () => {
   const pedido = pedidoPorPrenda(grupos);
   assert.deepEqual(pedido.map(g => [g.prenda, g.total]), [['polo', 2], ['pantalon', 2], ['calzado', 2]]);
   assert.deepEqual(pedido[1].items, [{ talla: '28', n: 2, detalle: '1 overol' }]);
-  assert.equal(notaFalta(grupos[1].filas[0]), '1 debe ser overol');
+  assert.equal(notaFalta(grupos[1].filas[0]), '1 prefiere overol');
   assert.equal(resumenPedido(pedido), '2 polos · 2 pantalones · 2 pares de calzado');
   assert.deepEqual(textoPedido(grupos), [
     '1 polo talla S', '1 polo talla M', '2 pantalones talla 28 (1 overol)', '1 par de calzado talla 37 (botines de caña alta)', '1 par de calzado talla 40',
@@ -136,4 +151,14 @@ test('a quienes les falta, sin llenar la pantalla', () => {
 test('en "para quién" de Ropería va el grupo (puede haber dos Gabriel)', () => {
   assert.equal(nombreConGrupo({ nombre: 'Gabriel', casa: 'Franciscos' }), 'Gabriel (Franciscos)');
   assert.equal(nombreConGrupo({ nombre: 'Gabriel', casa: '' }), 'Gabriel');
+});
+
+test('lista de niños agrupada por casa', () => {
+  const nombres = ['Mateo (Angelitos)', 'Bruno (Franciscos)', 'Andrés (Franciscos)', 'Pepe', 'Luis (Nazarenos)', 'Diego (Angelitos)'];
+  assert.deepEqual(opcionesPorCasa(nombres), [
+    [null, 'Angelitos'], ['Diego (Angelitos)', 'Diego'], ['Mateo (Angelitos)', 'Mateo'],
+    [null, 'Franciscos'], ['Andrés (Franciscos)', 'Andrés'], ['Bruno (Franciscos)', 'Bruno'],
+    [null, 'Nazarenos'], ['Luis (Nazarenos)', 'Luis'],
+    [null, 'Sin grupo'], ['Pepe', 'Pepe'],
+  ]);
 });

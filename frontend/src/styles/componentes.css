@@ -550,6 +550,63 @@
   color: #1f7355;
 }
 
+.destinos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.campo .destino {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e0e7e4;
+  border-radius: 12px;
+  background: #fff;
+  color: #3d4b46;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.campo .destino input {
+  appearance: none;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1.6px solid #b8c4c0;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+
+.campo .destino.activo {
+  border-color: #1f7355;
+  background: #effaf5;
+  color: #1f7355;
+}
+
+.campo .destino.activo input {
+  border: 5px solid #1f7355;
+}
+
+.campo .destino:has(input:focus-visible) {
+  outline: 2px solid #a9dcc6;
+  outline-offset: 2px;
+}
+
+.aviso-ropero {
+  margin: 8px 0 0;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
 .error {
   padding: 10px 12px;
   border-radius: 11px;
@@ -3390,6 +3447,31 @@ button.uf-usuario:hover b {
   min-width: 170px !important;
 }
 
+.desplegable-buscar {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin: -6px -6px 4px;
+  padding: 6px 6px 8px;
+  background: #fff;
+  border-bottom: 1px solid #eef2f1;
+}
+
+.desplegable-buscar .buscador {
+  max-width: none;
+  padding: 8px 12px;
+}
+
+.desplegable-buscar input {
+  font-size: 14px;
+}
+
+.desplegable-vacio {
+  padding: 10px 10px 6px;
+  font-size: 13px;
+  color: #8b9a95;
+}
+
 .desplegable-grupo {
   padding: 10px 10px 4px;
   font-weight: 600;
@@ -4405,6 +4487,32 @@ button.uf-usuario:hover b {
   flex-direction: column;
 }
 
+.talla-grupo {
+  display: flex;
+  flex-direction: column;
+  padding-top: 12px;
+}
+
+.detalle-titulo + .talla-grupo {
+  margin-top: 8px;
+  border-top: 1px solid #e9eeec;
+}
+
+.talla-grupo + .talla-grupo {
+  margin-top: 6px;
+  border-top: 1px solid #dfe6e3;
+}
+
+.talla-grupo-nombre {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6f7e79;
+}
+
+.talla-grupo .talla-persona:last-child {
+  border-bottom: 0;
+}
+
 .talla-persona {
   display: flex;
   justify-content: space-between;
@@ -4431,6 +4539,15 @@ button.uf-usuario:hover b {
 
 .talla-persona .talla-persona-nota {
   color: #54635e;
+}
+
+.talla-persona .pastilla {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.talla-persona .talla-persona-otro {
+  color: #b9691b;
 }
 
 .talla-stock {

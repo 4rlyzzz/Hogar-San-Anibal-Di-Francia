@@ -1,11 +1,22 @@
 import { useState } from 'react';
 import { estado } from '../estado.js';
 import { cambiar, cerrarModal, mostrarToast } from '../acciones.js';
-import { necesidades, pedidoPorPrenda, textoPedido, nombrePrenda } from '../logica/roperia.js';
+import { necesidades, pedidoPorPrenda, textoPedido, nombrePrenda, casasSugeridas } from '../logica/roperia.js';
 import { Fondo, Cabecera } from './Formulario.jsx';
 
 const codigos = { polo: 'PO', pantalon: 'PA', calzado: 'CA' };
 const cantidadPedido = (prenda, n) => (prenda === 'calzado' ? `${n} ${n === 1 ? 'par' : 'pares'}` : n);
+
+function porGrupo(quienes) {
+  const grupos = new Map();
+  for (const q of quienes) {
+    const casa = q.casa || 'Sin grupo';
+    if (!grupos.has(casa)) grupos.set(casa, []);
+    grupos.get(casa).push(q);
+  }
+  const orden = casa => (casasSugeridas.includes(casa) ? casasSugeridas.indexOf(casa) : casa === 'Sin grupo' ? 99 : 50);
+  return [...grupos].sort(([a], [b]) => orden(a) - orden(b) || a.localeCompare(b));
+}
 
 export function totalPedido(pedido) {
   return pedido.reduce((t, g) => t + g.total, 0);
@@ -86,14 +97,21 @@ export function ModalTallaRoperia({ modal }) {
         <div className="modal-cuerpo">
           <section>
             <h3 className="detalle-titulo">QUIÉNES LA USAN</h3>
-            {f.quienes.map(q => (
-              <div key={q.id ?? q.nombre} className="talla-persona">
-                <div>
-                  <b>{q.nombre}</b>
-                  <small>{[q.casa, q.tipo ? `pide ${q.tipo}` : 'le sirve cualquiera'].filter(Boolean).join(' · ')}</small>
-                  {q.nota && <small className="talla-persona-nota">Nota: {q.nota}</small>}
-                </div>
-                <span className={`pastilla ${q.cubierto ? 'verde' : 'rojo'}`}>{q.cubierto ? 'Cubierto' : 'Falta'}</span>
+            {porGrupo(f.quienes).map(([casa, lista]) => (
+              <div key={casa} className="talla-grupo">
+                <span className="talla-grupo-nombre">{casa}</span>
+                {lista.map(q => (
+                  <div key={q.id ?? q.nombre} className="talla-persona">
+                    <div>
+                      <b>{q.nombre}</b>
+                      {q.otroTipo
+                        ? <small className="talla-persona-otro">Se prefiere {q.tipo}</small>
+                        : <small>{q.tipo ? `Prefiere ${q.tipo}` : 'Le sirve cualquiera'}</small>}
+                      {q.nota && <small className="talla-persona-nota">Nota: {q.nota}</small>}
+                    </div>
+                    <span className={`pastilla ${q.cubierto ? 'verde' : 'rojo'}`}>{q.cubierto ? 'Cubierto' : 'Falta'}</span>
+                  </div>
+                ))}
               </div>
             ))}
             {!f.quienes.length && <p className="talla-vacia-texto">Nadie la usa</p>}
