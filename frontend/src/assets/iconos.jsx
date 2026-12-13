@@ -12,7 +12,7 @@ export const IconoBuscar = () => (
 );
 
 export const IconoCampana = () => (
-  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M4.5 7.5a4.5 4.5 0 0 1 9 0v3l1.3 2.2H3.2L4.5 10.5v-3Z" stroke="#54635e" strokeWidth="1.4" strokeLinejoin="round"/><path d="M7.2 14.6a1.9 1.9 0 0 0 3.6 0" stroke="#54635e" strokeWidth="1.4" strokeLinecap="round"/></svg>
+  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M4.5 7.5a4.5 4.5 0 0 1 9 0v3l1.3 2.2H3.2L4.5 10.5v-3Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/><path d="M7.2 14.6a1.9 1.9 0 0 0 3.6 0" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
 );
 
 export const IconoAlerta = () => (
@@ -24,7 +24,7 @@ export const IconoObjetivo = () => (
 );
 
 export const IconoDonar = () => (
-  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M3 6.4h9.2M9.6 3.6l2.9 2.8-2.9 2.8" stroke="#2d8e6c" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M15 11.6H5.8M8.2 8.8 5.3 11.6l2.9 2.8" stroke="#2d8e6c" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M3 6.4h9.2M9.6 3.6l2.9 2.8-2.9 2.8" stroke="#1f7355" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M15 11.6H5.8M8.2 8.8 5.3 11.6l2.9 2.8" stroke="#1f7355" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
 );
 
 // iconos de los recuadros de inicio (toman el color del recuadro)
@@ -83,6 +83,14 @@ export const IconoSalir = () => (
 
 export const IconoUsuarios = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 3.5 19 6v5.2c0 4.4-2.9 7.9-7 9.3-4.1-1.4-7-4.9-7-9.3V6l7-2.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><circle cx="12" cy="10" r="2.3" stroke="currentColor" strokeWidth="1.6"/><path d="M8.3 16c.7-1.6 2.1-2.5 3.7-2.5s3 .9 3.7 2.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
+);
+
+export const IconoPerfil = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.2" r="3.7" stroke="currentColor" strokeWidth="1.7"/><path d="M5 20c.7-3.6 3.5-5.6 7-5.6s6.3 2 7 5.6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg>
+);
+
+export const IconoMas = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round"/></svg>
 );
 
 export const IconoDescargar = () => (

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useEstado } from '../estado.js';
 import { cambiar, abrirResidente, mostrarToast } from '../acciones.js';
-import { necesidades, textoPedido, casasSugeridas, textoTalla, textoTipos } from '../logica/roperia.js';
+import { necesidades, textoPedido, casasSugeridas, textoQuienes, nombreFila } from '../logica/roperia.js';
 import { Encabezado, TituloSeccion } from '../components/Comunes.jsx';
 import { Inventario } from './Inventario.jsx';
 
@@ -23,7 +23,11 @@ function Pestanas({ actual }) {
 }
 
 // ---------- ¿Qué falta? ----------
-const textoEstado = f => (f.estado === 'falta' ? `Faltan ${-f.diferencia}` : f.estado === 'sobra' ? `Sobran ${f.diferencia}` : 'Justo');
+const textoEstado = f => {
+  if (f.estado === 'justo') return 'Justo';
+  const n = Math.abs(f.diferencia);
+  return `${f.estado === 'falta' ? 'Falta' : 'Sobra'}${n === 1 ? '' : 'n'} ${n}`;
+};
 const colorEstado = { falta: 'rojo', justo: 'verde', sobra: 'azul' };
 
 function QueFalta({ estado }) {
@@ -81,13 +85,14 @@ function QueFalta({ estado }) {
         {grupos.map(g => (
           <div key={g.prenda} className="tabla">
             <div className="tabla-header"><TituloSeccion codigo={g.titulo.slice(0, 2).toUpperCase()} color="rosa" titulo={g.titulo} detalle="" /></div>
-            <div className="falta-fila fila-titulos"><span>TALLA</span><span>LA USAN</span><span>HAY</span><span>ESTADO</span></div>
+            <div className="falta-fila fila-titulos"><span>PRENDA</span><span>LA USAN</span><span>HAY</span><span>ESTADO</span></div>
             {g.filas.map(f => (
-              <div key={f.talla} className="falta-fila" title={f.quienes.length ? `La usan: ${f.quienes.join(', ')}` : 'Nadie la usa'}>
-                <b>{f.talla}{textoTipos(f.tipos) && <small className="falta-tipos"> {textoTipos(f.tipos)}</small>}</b>
+              <div key={`${f.talla} ${f.tipo}`} className="falta-fila" title={f.quienes.join(', ')}>
+                <b>{nombreFila(g.prenda, f)}</b>
                 <span>{f.usan}</span>
                 <span>{f.hay}</span>
                 <span><span className={`pastilla ${colorEstado[f.estado]}`}>{textoEstado(f)}</span></span>
+                <small className="falta-quienes">{f.usan ? `Para ${textoQuienes(f.quienes)}` : 'Nadie la usa'}</small>
               </div>
             ))}
             {g.filas.length === 0 && <div className="vacio">Sin tallas registradas</div>}
@@ -99,6 +104,16 @@ function QueFalta({ estado }) {
 }
 
 // ---------- Tallas ----------
+// en celular van seguidas ("Polo: S", "Pantalón: 28 overol") y lo que no usa no se muestra
+function Talla({ prenda, talla, tipo, vacia = '—' }) {
+  return (
+    <span className={`talla ${talla ? '' : 'talla-vacia'}`}>
+      <span className="solo-movil">{prenda}: </span>
+      {talla ? <b>{talla}</b> : vacia}{talla && tipo && <span className="talla-tipo"> {tipo}</span>}
+    </span>
+  );
+}
+
 function Tallas({ estado }) {
   const { casa } = estado.roperiaVista;
   const texto = estado.busqueda.trim().toLowerCase();
@@ -126,9 +141,12 @@ function Tallas({ estado }) {
         <button key={r.id} type="button" className="tallas-fila fila-boton" data-accion="editar-talla" onClick={() => abrirResidente(r.id)}>
           <b className="tallas-nombre">{r.nombre}</b>
           <span className="tallas-casa">{r.casa}</span>
-          <span><small className="solo-movil">Polo </small>{r.polo || '—'}</span>
-          <span><small className="solo-movil">Pantalón </small>{textoTalla(r.pantalon, r.pantalonTipo) || '—'}</span>
-          <span><small className="solo-movil">Calzado </small>{textoTalla(r.calzado, r.calzadoTipo) || 'No requiere'}</span>
+          <span className="tallas-prendas">
+            <Talla prenda="Polo" talla={r.polo} />
+            <Talla prenda="Pantalón" talla={r.pantalon} tipo={r.pantalonTipo} />
+            <Talla prenda="Calzado" talla={r.calzado} tipo={r.calzadoTipo} vacia="No requiere" />
+            {!r.polo && !r.pantalon && !r.calzado && <span className="solo-movil talla-ninguna">Sin tallas todavía</span>}
+          </span>
           <span className="tallas-nota">{r.nota}</span>
         </button>
       ))}

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { largos } from '../validacion.js';
 import { estado } from '../estado.js';
 import { cerrarModal, intentar, Invalido, anotarBorrador } from '../acciones.js';
-import { textoPresentacion } from '../logica/comunes.js';
+import { textoPresentacion, nombreCategoria, colorCategoria } from '../logica/comunes.js';
 import { textoMerch, textoTipo } from '../logica/merch.js';
 import { Desplegable } from './Desplegable.jsx';
 import { IconoOjo } from '../assets/iconos.jsx';
@@ -195,6 +195,11 @@ export function Cabecera({ codigo, color, titulo, subtitulo, onVolver }) {
       <button type="button" className="btn-cerrar" data-accion="cerrar-modal" onClick={cerrarModal}>×</button>
     </div>
   );
+}
+
+// "Ropería · Elige el producto": en que area se esta, con su color
+export function EnArea({ categoria, children }) {
+  return <><b className={`texto-${colorCategoria(categoria)}`}>{nombreCategoria(categoria)}</b> · {children}</>;
 }
 
 // abajo va solo la accion principal; "Cancelar" solo si arriba no hay flecha para volver

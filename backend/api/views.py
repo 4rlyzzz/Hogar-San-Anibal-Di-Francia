@@ -112,6 +112,18 @@ def _leer_area(texto):
     return area[0].upper() + area[1:], None
 
 
+PARTICULAS = ('de', 'del', 'la', 'las', 'los', 'y')
+
+
+def _nombre_persona(texto):
+    """Mayuscula en cada palabra: 'ana de la cruz' -> 'Ana de la Cruz' (como nombrePersona en comunes.js)"""
+    partes = str(texto or '').split()
+    return ' '.join(
+        p.lower() if i and p.lower() in PARTICULAS else p[0].upper() + p[1:]
+        for i, p in enumerate(partes)
+    )
+
+
 def _usuario_de(doc):
     return str(doc.get('usuario') or doc.get('username') or '').lower()
 
@@ -568,6 +580,8 @@ class UsuariosListCreateView(APIView):
             return Response({'error': 'Ese usuario ya existe'}, status=409)
 
         doc_data['usuario'] = nombre_usuario
+        if 'nombre' in doc_data:
+            doc_data['nombre'] = _nombre_persona(doc_data['nombre'])
         doc_data['clave'] = make_password(raw_password)
         # quien y cuando la creo (sale del token, no del cliente)
         doc_data['creado'] = _ahora()

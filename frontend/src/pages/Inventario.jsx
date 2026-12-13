@@ -5,23 +5,31 @@ import { filtrarInventario, chipsInventario, opcionesVence, opcionesLleva, opcio
 import { Encabezado, SinResultados, usePaginacion, Paginacion } from '../components/Comunes.jsx';
 import { tamanosTarjetas } from '../logica/paginas.js';
 import { BotonFiltros, Chips, PanelFiltros, CampoSelect, opcionesCon } from '../components/Filtros.jsx';
+import { Desplegable } from '../components/Desplegable.jsx';
 import { Tarjeta } from '../components/Tarjeta.jsx';
 
-function PestanasSubcategoria({ categoria, productos, actual }) {
-  const subs = subcategoriasInventario(categoria);
-  const sin = productos.filter(p => subcategoriaDe(p) === 'sin').length;
-  const pestanas = [['Todos', 'Todos'], ...subs, ...(sin ? [['sin', 'Sin subcategoría']] : [])];
+const elegirSubcategoria = valor => cambiar(e => (e.inventarioFiltros.subcategoria = valor));
+
+// [valor, nombre, cuantos hay]
+function opcionesSubcategoria(categoria, productos) {
+  const cuantos = valor => productos.filter(p => subcategoriaDe(p) === valor).length;
+  const sin = cuantos('sin');
+  return [
+    ['Todos', 'Todos', productos.length],
+    ...subcategoriasInventario(categoria).map(([valor, texto]) => [valor, texto, cuantos(valor)]),
+    ...(sin ? [['sin', 'Sin subcategoría', sin]] : []),
+  ];
+}
+
+// computadora: entran en una fila. En celular ocupaban cuatro y va la lista desplegable junto al titulo
+function PestanasSubcategoria({ opciones, actual }) {
   return (
     <div className="filtros pestanas-merch pestanas-subcategoria" role="tablist" aria-label="Subcategoría">
-      {pestanas.map(([valor, texto]) => {
-        const n = valor === 'Todos' ? productos.length : productos.filter(p => subcategoriaDe(p) === valor).length;
-        return (
-          <button key={valor} type="button" role="tab" aria-selected={valor === actual} className={valor === actual ? 'activo' : ''} data-accion="subcategoria" data-subcategoria={valor}
-            onClick={() => cambiar(e => (e.inventarioFiltros.subcategoria = valor))}>
-            {texto} <span className="filtro-numero">{n}</span>
-          </button>
-        );
-      })}
+      {opciones.map(([valor, texto, n]) => (
+        <button key={valor} type="button" role="tab" aria-selected={valor === actual} className={valor === actual ? 'activo' : ''} data-accion="subcategoria" data-subcategoria={valor} onClick={() => elegirSubcategoria(valor)}>
+          {texto} <span className="filtro-numero">{n}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -43,6 +51,9 @@ export function Inventario({ categoria, pestanas }) {
     'Por vencer': productos.filter(porVencer).length,
     'Stock bajo': productos.filter(bajoMinimo).length,
   };
+  const conSubcategorias = subcategoriasInventario(categoria).length > 0;
+  const subcategorias = opcionesSubcategoria(categoria, productos);
+  const subcategoria = f.subcategoria ?? 'Todos';
   const pagina = usePaginacion('inventario', lista, tamanosTarjetas, JSON.stringify([categoria, f, estado.filtro, estado.busqueda]));
 
   return (
@@ -55,10 +66,13 @@ export function Inventario({ categoria, pestanas }) {
         conteos={conteos}
         extra={<BotonFiltros grupo="inventarioFiltros" activos={chips.length} abierto={abierto} />}
         debajo={pestanas}
+        alLado={conSubcategorias && (
+          <Desplegable variante="filtro" className="lista-encabezado" data-campo="subcategoria" aria-label="Subcategoría" opciones={subcategorias.map(([valor, texto, n]) => [valor, `${texto} (${n})`])} valor={subcategoria} onChange={elegirSubcategoria} />
+        )}
       />
-      {subcategoriasInventario(categoria).length > 0 && (
-        <div className="merch-barra">
-          <PestanasSubcategoria categoria={categoria} productos={productos} actual={f.subcategoria ?? 'Todos'} />
+      {conSubcategorias && (
+        <div className="merch-barra barra-subcategorias">
+          <PestanasSubcategoria opciones={subcategorias} actual={subcategoria} />
         </div>
       )}
       {chips.length > 0 && <div className="chips-inventario"><Chips grupo="inventarioFiltros" chips={chips} /></div>}

@@ -1,10 +1,10 @@
-// paneles que salen por la derecha (en celular, desde abajo): producto, movimiento, donador, actividad y alertas
+// paneles que salen por la derecha (en celular, desde abajo): producto, movimiento, donador y actividad
 import { useEstado } from '../estado.js';
 import { usuario } from '../data/datos.js';
 import { IconoAjustar, IconoSalida, IconoIngreso, IconoEditar } from '../assets/iconos.jsx';
 import {
   cerrarModal, abrirMovimiento, abrirAjuste, abrirUnir, historialProducto, movimientosDe, verMovimiento, corregirAjuste,
-  filtrarProducto, historialDonador, verProducto, cambiarRol, cambiarActivo, esAdmin, sePuedeAdministrar, abrirClave, abrirArea, puedeCambiarArea, roles,
+  filtrarProducto, historialDonador, cambiarRol, cambiarActivo, esAdmin, sePuedeAdministrar, abrirClave, abrirArea, puedeCambiarArea, roles,
   abrirEditarMerch, abrirEditarMinimo, historialPersona,
 } from '../acciones.js';
 import { esMerch, textoTipo, textoPrecio, soles, nombreMedio, nombreComprobante, mayuscula } from '../logica/merch.js';
@@ -15,7 +15,7 @@ import {
   subcategoriasInventario, nombreSubcategoria,
 } from '../logica/comunes.js';
 import { fechaVence } from '../logica/lotes.js';
-import { problemasDe, coloresPrioridad, orden, grupos } from '../logica/alertas.js';
+import { problemasDe, coloresPrioridad } from '../logica/alertas.js';
 import { actividadesDe } from '../logica/donadores.js';
 import { actividadDe, coloresActividad, nombreDia } from '../logica/actividad.js';
 import { Fondo, BotonVolver } from './Formulario.jsx';
@@ -42,7 +42,7 @@ export function ListaProblemas({ problemas }) {
   );
 }
 
-// en una linea (tabla de Inicio)
+// en una linea (Alertas y el resumen de Inicio)
 export function PastillasProblemas({ problemas }) {
   return problemas.map(p => (
     <span key={p.tipo} className={`pastilla-alerta ${coloresPrioridad[p.prioridad]}`} title={`${p.tipo}: ${p.detalle}`}>
@@ -565,49 +565,6 @@ export function PanelActividad({ modal }) {
           })}
           {visibles.length === 0 && <li className="vacio">Todavía no hay actividad</li>}
           {items.length > limite && <li className="actividad-mas">Mostrando las {limite} más recientes de {items.length}</li>}
-        </ul>
-      </aside>
-    </Fondo>
-  );
-}
-
-// ---------- panel de la campanita ----------
-export function PanelAlertas({ alertas }) {
-  const urgentes = alertas.filter(a => a.prioridad === 'Alta').length;
-
-  return (
-    <Fondo panel>
-      <aside className="panel-actividad" aria-label="Alertas">
-        <div className="panel-actividad-cabecera">
-          <BotonVolver />
-          <div>
-            <div className="modal-titulo">Alertas</div>
-            <div className="modal-sub">{urgentes ? `${urgentes} urgentes de ${alertas.length}` : `${alertas.length} para revisar`}</div>
-          </div>
-          <Cerrar />
-        </div>
-
-        <ul className="panel-actividad-lista">
-          {orden.map(prioridad => {
-            const delGrupo = alertas.filter(a => a.prioridad === prioridad);
-            if (delGrupo.length === 0) return null;
-            return [
-              <li key={prioridad} className="actividad-dia">{grupos[prioridad]} · {delGrupo.length}</li>,
-              ...delGrupo.map(a => (
-                <li key={prioridad + a.categoria + a.item.id}>
-                  <button className="actividad-item alerta-item" data-accion="ver-producto" onClick={() => verProducto(a.categoria, a.item.id)}>
-                    <span className={`actividad-punto ${coloresPrioridad[a.prioridad]}`} />
-                    <span>
-                      <b>{a.item.nombre}</b>
-                      <small>{a.tipo} · {a.detalle}</small>
-                    </span>
-                    <span className="actividad-hora">{nombreCategoria(a.categoria)}</span>
-                  </button>
-                </li>
-              )),
-            ];
-          })}
-          {alertas.length === 0 && <li className="vacio">Todo en orden, no hay alertas</li>}
         </ul>
       </aside>
     </Fondo>

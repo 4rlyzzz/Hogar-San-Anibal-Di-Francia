@@ -1,6 +1,6 @@
 // partes que se repiten en las paginas
 import { useRef, useState } from 'react';
-import { ordenar, verMovimiento, cambiar } from '../acciones.js';
+import { ordenar, verMovimiento, cambiar, irA } from '../acciones.js';
 import { cambioDe, textoCambio } from '../logica/comunes.js';
 import { paginar, tamanosUtiles } from '../logica/paginas.js';
 
@@ -95,8 +95,9 @@ export function TituloOrden({ texto, orden, filtros, grupo }) {
 // conteos: numero que va en cada boton de filtro
 // extra: lo que va al lado (boton Filtros)
 // debajo: lo que va bajo el titulo (las pestañas de Ropería)
+// alLado: en celular, a la derecha del titulo (la lista de subcategorias)
 // opcionesFiltro: Ropería no tiene "Por vencer" (la ropa no vence)
-export function Encabezado({ titulo, contador, subtitulo, filtroActivo, conteos = {}, extra, debajo, opcionesFiltro = ['Todos', 'Por vencer', 'Stock bajo'] }) {
+export function Encabezado({ titulo, contador, subtitulo, filtroActivo, conteos = {}, extra, debajo, alLado, opcionesFiltro = ['Todos', 'Por vencer', 'Stock bajo'] }) {
   const filtros = filtroActivo && (
     <div className="filtros">
       {opcionesFiltro.map(f => (
@@ -110,7 +111,10 @@ export function Encabezado({ titulo, contador, subtitulo, filtroActivo, conteos 
   return (
     <div className="encabezado">
       <div>
-        <h1>{titulo}{contador != null && <> <span className="contador">{contador}</span></>}</h1>
+        <div className="encabezado-titulo">
+          <h1>{titulo}{contador != null && <> <span className="contador">{contador}</span></>}</h1>
+          {alLado}
+        </div>
         {subtitulo && <p>{subtitulo}</p>}
         {debajo}
       </div>
@@ -130,10 +134,10 @@ export function TituloSeccion({ codigo, color, titulo, detalle, children }) {
   );
 }
 
-// recuadro de resumen; unidad: [singular, plural]
-export function Recuadro({ color, Icono, numero, titulo, detalle, unidad = ['producto', 'productos'] }) {
+// recuadro de resumen: al tocarlo abre su seccion; unidad: [singular, plural]
+export function Recuadro({ seccion, color, Icono, numero, titulo, detalle, unidad = ['producto', 'productos'] }) {
   return (
-    <div className="recuadro">
+    <button className="recuadro" data-accion="seccion" data-seccion={seccion} onClick={() => irA(seccion)}>
       <div className="recuadro-cabecera">
         <div className={`recuadro-icono ${color}`}><Icono /></div>
         <span className="recuadro-titulo">{titulo}</span>
@@ -143,7 +147,7 @@ export function Recuadro({ color, Icono, numero, titulo, detalle, unidad = ['pro
         <span className="recuadro-unidad">{numero === 1 ? unidad[0] : unidad[1]}</span>
         <span className={`recuadro-detalle texto-${color}`}>{detalle}</span>
       </div>
-    </div>
+    </button>
   );
 }
 

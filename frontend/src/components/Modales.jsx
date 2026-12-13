@@ -9,7 +9,7 @@ import {
   revisarMovimiento, confirmarMovimiento, guardarProducto, revisarAjuste, confirmarAjuste, guardarUnion, confirmarBaja,
   guardarDonador, guardarUsuario, cambiarMiClave, restablecerClave, roles, empezarLote, abrirLista, usarExistente, nombreDisponible, medidaEntera,
   categorias, abrirPersona, guardarMinimo, miUsuario, cambiarMiUsuario, opcionesArea, guardarArea, listaMezclada, tipoDeItem,
-  presentacionesDe, llevaPara, llevaVence, opcionesPara, guardarResidente, quitarResidente, seguirRegistro,
+  presentacionesDe, llevaPara, llevaVence, opcionesPara, guardarResidente, quitarResidente, seguirRegistro, productosAMedias,
 } from '../acciones.js';
 import { prendas, casasSugeridas, nombrePrenda, unidadPrenda, tiposPantalon, tiposCalzado } from '../logica/roperia.js';
 import { esMerch, soles, totalVenta, montoIgv, nombreMedio, nombreComprobante, textoTipo, puedeVence, precioSugerido } from '../logica/merch.js';
@@ -19,7 +19,7 @@ import {
   subcategoriasInventario, ejemplosSubcategoria,
 } from '../logica/comunes.js';
 import { cantidadVencida, disponible, lotesVencidos, fechaLote, fechaVence } from '../logica/lotes.js';
-import { useFormulario, CampoNumero, CampoClave, CampoArea, Fondo, Cabecera, Botones, MensajeError, sobreProducto, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones, filtrarNumero } from './Formulario.jsx';
+import { useFormulario, CampoNumero, CampoClave, CampoArea, Fondo, Cabecera, Botones, MensajeError, EnArea, sobreProducto, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones, filtrarNumero } from './Formulario.jsx';
 import { Desplegable } from './Desplegable.jsx';
 import { MovimientosEntre } from './Comunes.jsx';
 import { LotesSalida } from './Lotes.jsx';
@@ -241,14 +241,16 @@ function ModalProductoPrenda({ modal }) {
   const [talla, setTalla] = useState(b.talla ?? '');
   const [detalle, setDetalle] = useState(b.detalle ?? '');
   const previa = prenda && talla.trim() && (prenda !== 'otro' || detalle.trim()) ? nombrePrenda({ prenda, talla, detalle }) : '';
+  // los mismos tipos que en Tallas: asi ¿Qué falta? los reconoce
+  const sugeridos = { pantalon: tiposPantalon, calzado: tiposCalzado }[prenda];
   const existe = previa && estado.roperia.find(p => p.nombre.toLowerCase() === previa.toLowerCase());
 
   return (
     <Fondo>
       <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
-        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo="Prenda nueva" subtitulo="Se guarda junto con el ingreso" />
+        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo="Prenda nueva" subtitulo={modal.areaFija ? <EnArea categoria={modal.categoria}>Se guarda con el ingreso</EnArea> : 'Se guarda junto con el ingreso'} />
         <div className="modal-cuerpo">
-          <SelectorCategoria modal={modal} />
+          {!modal.areaFija && <SelectorCategoria modal={modal} />}
 
           <div className="campo">
             <label>PRENDA</label>
@@ -268,7 +270,8 @@ function ModalProductoPrenda({ modal }) {
             </div>
             <div className="campo">
               <label htmlFor="detalle">{prenda === 'otro' ? 'QUÉ PRENDA ES' : 'DETALLE (OPCIONAL)'}</label>
-              <input id="detalle" name="detalle" type="text" autoComplete="off" maxLength={largos.detallePrenda} placeholder={prenda === 'otro' ? 'Ej. Casaca' : 'Ej. buzo'} onInput={e => setDetalle(e.target.value)} />
+              <input id="detalle" name="detalle" type="text" autoComplete="off" maxLength={largos.detallePrenda} list={sugeridos ? 'tipos-prenda' : undefined} placeholder={{ otro: 'Ej. Casaca', pantalon: 'Ej. overol', calzado: 'Ej. botines' }[prenda] ?? 'Ej. manga larga'} onInput={e => setDetalle(e.target.value)} />
+              {sugeridos && <datalist id="tipos-prenda">{sugeridos.map(t => <option key={t} value={t} />)}</datalist>}
             </div>
           </div>
           {previa && <p className={existe ? 'aviso-nombre' : 'presentacion-previa'}>{existe ? `Ya existe "${existe.nombre}": elígelo en vez de crearlo.` : `Se guardará como "${previa}"`}</p>}
@@ -334,8 +337,8 @@ export function ModalResidente({ modal }) {
               <input id="pantalon" name="pantalon" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.pantalon} placeholder="Ej. 30" />
             </div>
             <div className="campo">
-              <label htmlFor="pantalon-tipo">TIPO (OPCIONAL)</label>
-              <input id="pantalon-tipo" name="pantalon-tipo" type="text" list="tipos-pantalon" autoComplete="off" maxLength={largos.tipoPrenda} defaultValue={r?.pantalonTipo} placeholder="Ej. buzo" />
+              <label htmlFor="pantalon-tipo">¿CUÁL USA? (OPCIONAL)</label>
+              <input id="pantalon-tipo" name="pantalon-tipo" type="text" list="tipos-pantalon" autoComplete="off" maxLength={largos.tipoPrenda} defaultValue={r?.pantalonTipo} placeholder="Ej. overol" />
               <datalist id="tipos-pantalon">{tiposPantalon.map(t => <option key={t} value={t} />)}</datalist>
             </div>
           </div>
@@ -345,15 +348,15 @@ export function ModalResidente({ modal }) {
               <input id="calzado" name="calzado" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.calzado} placeholder="Ej. 40" />
             </div>
             <div className="campo">
-              <label htmlFor="calzado-tipo">TIPO (OPCIONAL)</label>
+              <label htmlFor="calzado-tipo">¿CUÁL USA? (OPCIONAL)</label>
               <input id="calzado-tipo" name="calzado-tipo" type="text" list="tipos-calzado" autoComplete="off" maxLength={largos.tipoPrenda} defaultValue={r?.calzadoTipo} placeholder="Ej. botines de caña alta" />
               <datalist id="tipos-calzado">{tiposCalzado.map(t => <option key={t} value={t} />)}</datalist>
             </div>
           </div>
-          <small>Deja la talla vacía si no usa esa prenda (ej. calzado: no requiere).</small>
+          <small><b>¿Cuál usa?</b> Solo si necesita uno en especial, como overol o botines. Vacío: le sirve cualquiera de su talla. Si no usa una prenda, deja su talla vacía.</small>
           <div className="campo">
             <label htmlFor="nota">NOTA (OPCIONAL)</label>
-            <input id="nota" name="nota" type="text" autoComplete="off" maxLength={largos.notaTalla} defaultValue={r?.nota} placeholder="Ej. prefiere overol" />
+            <input id="nota" name="nota" type="text" autoComplete="off" maxLength={largos.notaTalla} defaultValue={r?.nota} placeholder="Ej. prefiere manga larga" />
           </div>
 
           {r && esAdmin() && (confirmarQuitar
@@ -399,9 +402,9 @@ function ModalProductoMerch({ modal }) {
   return (
     <Fondo>
       <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
-        <Cabecera codigo="+" color="morado" titulo="Producto nuevo" subtitulo="Se guarda junto con el ingreso" />
+        <Cabecera codigo="+" color="morado" titulo="Producto nuevo" subtitulo={modal.areaFija ? <EnArea categoria={modal.categoria}>Se guarda con el ingreso</EnArea> : 'Se guarda junto con el ingreso'} />
         <div className="modal-cuerpo">
-          <SelectorCategoria modal={modal} />
+          {!modal.areaFija && <SelectorCategoria modal={modal} />}
           <CamposProductoMerch modal={modal} onAviso={f.setError} onNombre={texto => setParecidos(productosParecidos(texto))} />
           <div id="coincidencias"><Coincidencias parecidos={parecidos} onElegir={(cat, id) => usarExistente(modal, cat, id)} /></div>
           <div className="campo">
@@ -490,10 +493,10 @@ function ModalProductoInventario({ modal }) {
   return (
     <Fondo>
       <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
-        <Cabecera codigo="+" color={colorCategoria(categoria)} titulo="Producto nuevo" subtitulo="Se guarda junto con el ingreso" />
+        <Cabecera codigo="+" color={colorCategoria(categoria)} titulo="Producto nuevo" subtitulo={modal.areaFija ? <EnArea categoria={modal.categoria}>Se guarda con el ingreso</EnArea> : 'Se guarda junto con el ingreso'} />
 
         <div className="modal-cuerpo">
-          <SelectorCategoria modal={modal} />
+          {!modal.areaFija && <SelectorCategoria modal={modal} />}
 
           <div className="campo">
             <label htmlFor="nombre">NOMBRE</label>
@@ -892,11 +895,14 @@ export function ModalElegir() {
     { accion: 'registrar-ingreso', color: 'verde', Icono: IconoIngreso, titulo: 'Registrar ingreso', detalle: 'Lo que entra: donaciones o compras. Si un producto es nuevo, lo creas ahí', abrir: () => empezarLote('Ingreso') },
     { accion: 'registrar-salida', color: 'naranja', Icono: IconoSalida, titulo: 'Registrar salida', detalle: 'Lo que se usa, se entrega o se vende', abrir: () => empezarLote('Salida') },
   ];
-  if (lote?.pendiente) {
-    const p = lote.pendiente;
-    const que = p.borrador?.nombre?.trim() || p.borrador?.talla?.trim() ? `"${(p.borrador.nombre || p.borrador.talla).trim()}"` : 'el producto nuevo';
-    registrar.unshift({ accion: 'seguir-registro', color: 'azul', Icono: IconoIngreso, titulo: 'Seguir con lo que dejaste', detalle: `Estabas creando ${que}`, abrir: seguirRegistro });
-  }
+  // cada producto nuevo que se cerro a medias
+  productosAMedias(lote).forEach((p, i) => {
+    const escrito = (p.borrador?.nombre || p.borrador?.detalle || p.borrador?.talla || '').trim();
+    registrar.splice(i, 0, {
+      accion: `seguir-registro${i ? `-${i + 1}` : ''}`, color: 'azul', Icono: IconoIngreso, titulo: 'Seguir con lo que dejaste',
+      detalle: `Estabas creando ${escrito ? `"${escrito}"` : 'un producto nuevo'} en ${nombreCategoria(p.categoria)}`, abrir: () => seguirRegistro(i),
+    });
+  });
   // una lista que se cerro sin guardar
   if (lote?.items.length) {
     const n = lote.items.length;

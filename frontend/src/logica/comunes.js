@@ -389,3 +389,12 @@ export function redondear(n) {
 export function fechaActual() {
   return textoFecha(new Date());
 }
+
+// nombre de una persona con mayuscula en cada palabra: "ana maría de la cruz" -> "Ana María de la Cruz"
+// (lo demas queda como se escribio; las mismas reglas estan en _nombre_persona del backend)
+const particulas = ['de', 'del', 'la', 'las', 'los', 'y'];
+export function nombrePersona(nombre) {
+  return String(nombre ?? '').trim().split(/\s+/)
+    .map((p, i) => (i > 0 && particulas.includes(p.toLowerCase()) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1)))
+    .join(' ');
+}

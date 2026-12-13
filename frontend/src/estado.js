@@ -9,7 +9,10 @@ export const estado = {
   seccion: 'Inicio',
   grafico: { vista: 'Movimientos', periodo: 'Mes', categoria: 'Alimentos' },
   usuarios: { rol: 'Todos', estado: 'Todos', area: 'Todos', orden: 'acceso', invertido: false },
-  alertasOrden: { orden: 'prioridad', invertido: false },
+  // Alertas: 'Todas' o una categoria del inventario
+  alertasArea: 'Todas',
+  // el grupo que se ve: 'Alta', 'Media' o 'Baja'
+  alertasPrioridad: 'Alta',
   historialFiltros: filtrosHistorialVacios(),
   donadoresFiltros: { actividad: 'Todos', anio: 'Todos' },
   inventarioFiltros: inventarioVacio(),
@@ -27,7 +30,6 @@ export const estado = {
   // lista de varios productos que se esta armando (o null)
   lote: null,
   toast: null,
-  menuUsuario: false,
   menuFijo: false,
   // se llenan con los datos del backend al entrar
   alimentos: [],

@@ -19,7 +19,7 @@ import { fechaVence } from '../logica/lotes.js';
 import { tipoDictado, avisoPresentacionDictada } from '../logica/dictado.js';
 import { reconocedorNavegador, crearLector } from '../servicios/captura.js';
 import {
-  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones,
+  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, EnArea, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones,
 } from './Formulario.jsx';
 
 
@@ -68,8 +68,9 @@ const enCategoria = (lista, categoria) => (categoria === 'Todos' ? lista : lista
 // ---------- 1a. buscar el producto ----------
 export function ModalLoteManual() {
   const [busqueda, setBusqueda] = useState('');
-  // desde la pagina de un inventario se empieza en esa pestaña
-  const [categoria, setCategoria] = useState(() => (categorias.includes(estado.seccion) ? estado.seccion : 'Todos'));
+  // desde la pagina de un inventario solo se busca ahi (sin pestañas), hasta tocar "Buscar en todas las áreas"
+  const [areaFija, setAreaFija] = useState(() => categorias.includes(estado.seccion));
+  const [categoria, setCategoria] = useState(() => (areaFija ? estado.seccion : 'Todos'));
   const encontrados = todosLosProductos().filter(({ item }) => !busqueda.trim() || coincideNombre(busqueda, item.nombre));
   const productos = enCategoria(encontrados, categoria);
   const esSalida = estado.lote.tipo === 'Salida';
@@ -77,7 +78,7 @@ export function ModalLoteManual() {
   return (
     <Fondo>
       <div className="modal" id="lote-manual">
-        <CabeceraLote subtitulo="Elige el producto" />
+        <CabeceraLote subtitulo={areaFija ? <EnArea categoria={categoria}>Elige el producto</EnArea> : 'Elige el producto'} />
         <div className="modal-cuerpo">
           <div className="lote-buscar-fila">
             <div className="buscador lote-buscador">
@@ -91,9 +92,9 @@ export function ModalLoteManual() {
               <IconoMicrofono /> <span className="lote-boton-texto">Hablar</span>
             </button>
           </div>
-          <PestanasCategoria valor={categoria} onCambiar={setCategoria} encontrados={encontrados} />
+          {!areaFija && <PestanasCategoria valor={categoria} onCambiar={setCategoria} encontrados={encontrados} />}
           <div className="lote-productos">
-            {productos.length === 0 && <p className="lote-vacio">{encontrados.length ? `No hay en ${nombresPestana[categoria]}: mira en las otras pestañas.` : 'No hay productos con ese nombre.'}</p>}
+            {productos.length === 0 && <p className="lote-vacio">{encontrados.length ? `No hay en ${nombresPestana[categoria]}: ${areaFija ? 'busca en todas las áreas' : 'mira en las otras pestañas'}.` : 'No hay productos con ese nombre.'}</p>}
             {productos.map(({ item, categoria }) => {
               const sinStock = esSalida && disponible(item) <= 0;
               return (
@@ -101,7 +102,7 @@ export function ModalLoteManual() {
                   <span className={`tarjeta-codigo ${colorCategoria(categoria)}`}>{item.codigo}</span>
                   <span>
                     <b>{item.nombre}</b>
-                    <small>{presentacion(item)} · {nombreCategoria(categoria)} · {sinStock ? 'sin stock para usar' : `${item.cantidad} ${item.unidad} en stock`}</small>
+                    <small>{presentacion(item)} · {areaFija ? '' : `${nombreCategoria(categoria)} · `}{sinStock ? 'sin stock para usar' : `${item.cantidad} ${item.unidad} en stock`}</small>
                   </span>
                   <span className="opcion-flecha">›</span>
                 </button>
@@ -109,9 +110,15 @@ export function ModalLoteManual() {
             })}
           </div>
           {!esSalida && (
-            <button type="button" className="btn-anadir" data-accion="crear-producto" onClick={() => abrirProducto(categoria !== 'Todos' ? categoria : categorias.includes(estado.seccion) ? estado.seccion : 'Alimentos', { nombre: busqueda.trim().slice(0, largos.nombreProducto) })}>
+            <button type="button" className="btn-anadir" data-accion="crear-producto" onClick={() => abrirProducto(categoria !== 'Todos' ? categoria : 'Alimentos', { nombre: busqueda.trim().slice(0, largos.nombreProducto), areaFija: categoria !== 'Todos' })}>
               + ¿No está? Crear producto nuevo
             </button>
+          )}
+          {areaFija && (
+            <button type="button" className="link lote-todas" data-accion="todas-las-areas" onClick={() => {
+              setAreaFija(false);
+              setCategoria('Todos');
+            }}>Buscar en todas las áreas</button>
           )}
         </div>
       </div>

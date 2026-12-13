@@ -29,10 +29,6 @@ const tipoNormal = t => limpio(t).toLowerCase();
 
 export const nombreConGrupo = r => (r.casa ? `${r.nombre} (${r.casa})` : r.nombre);
 
-export function textoTalla(talla, tipo) {
-  return [talla, talla && tipo].filter(Boolean).join(' · ');
-}
-
 // residente como lo usa la pantalla
 export function residenteDesdeDoc(doc) {
   return {
@@ -64,52 +60,87 @@ export function ordenTallas(a, b) {
   return a.localeCompare(b);
 }
 
-// ¿Qué falta? Por cada prenda y talla: cuantos la usan (1 por persona), cuantas hay y la diferencia.
-// residentes: los de Tallas; productos: los de Ropería (con prenda, talla y cantidad)
-// -> [{ prenda, titulo, filas: [{ talla, usan, quienes, hay, diferencia, estado: 'falta'|'justo'|'sobra' }] }]
+// el tipo que pide alguien y que cubre esa prenda: "overol de jean" sirve a quien usa overol
+const tipoQueCubre = (detalle, pedidos) => pedidos
+  .filter(t => ` ${tipoNormal(detalle)} `.includes(` ${t} `))
+  .sort((a, b) => b.length - a.length)[0];
+
+// ¿Qué falta? Por cada prenda, talla y tipo: cuantos la usan (1 por persona), cuantas hay y la diferencia.
+// quien usa overol necesita un overol: un buzo de su talla no le sirve.
+// a quien no tiene tipo anotado le sirve cualquiera de su talla (primero las que no pidio nadie mas)
+// residentes: los de Tallas; productos: los de Ropería (con prenda, talla, detalle y cantidad)
+// -> [{ prenda, titulo, filas: [{ talla, tipo, usan, quienes, hay, diferencia, estado: 'falta'|'justo'|'sobra' }] }]
 export function necesidades(residentes, productos) {
   return prendasConTalla.map(([prenda, titulo]) => {
     const tallas = new Map();
-    const fila = talla => {
-      if (!tallas.has(talla)) tallas.set(talla, { talla, usan: 0, quienes: [], tipos: {}, hay: 0 });
-      return tallas.get(talla);
+    const fila = (talla, tipo) => {
+      if (!tallas.has(talla)) tallas.set(talla, new Map());
+      const tipos = tallas.get(talla);
+      if (!tipos.has(tipo)) tipos.set(tipo, { talla, tipo, usan: 0, quienes: [], hay: 0 });
+      return tipos.get(tipo);
     };
     for (const r of residentes) {
       const talla = tallaNormal(r[prenda]);
       if (!talla) continue;
-      const f = fila(talla);
+      const f = fila(talla, tipoNormal(r[`${prenda}Tipo`]));
       f.usan++;
-      const tipo = tipoNormal(r[`${prenda}Tipo`]);
-      f.quienes.push(tipo ? `${r.nombre} (${tipo})` : r.nombre);
-      if (tipo) f.tipos[tipo] = (f.tipos[tipo] ?? 0) + 1;
+      f.quienes.push(r.nombre);
     }
     for (const p of productos) {
-      if (p.prenda !== prenda || !tallaNormal(p.talla)) continue;
-      fila(tallaNormal(p.talla)).hay += Math.max(0, Number(p.cantidad) || 0);
+      const talla = tallaNormal(p.talla);
+      const cantidad = Math.max(0, Number(p.cantidad) || 0);
+      if (p.prenda !== prenda || !talla) continue;
+      const pedidos = [...(tallas.get(talla)?.values() ?? [])].filter(f => f.usan && f.tipo).map(f => f.tipo);
+      fila(talla, tipoQueCubre(p.detalle, pedidos) ?? tipoNormal(p.detalle)).hay += cantidad;
     }
-    const filas = [...tallas.values()]
+    for (const tipos of tallas.values()) {
+      const cualquiera = tipos.get('');
+      if (!cualquiera?.usan) continue;
+      const otras = [...tipos.values()].filter(f => f !== cualquiera);
+      // lo que nadie pidio por su tipo queda todo aqui; de lo demas, solo lo que sobra y hace falta
+      for (const f of otras.filter(o => !o.usan)) {
+        cualquiera.hay += f.hay;
+        tipos.delete(f.tipo);
+      }
+      for (const f of otras.filter(o => o.usan)) {
+        const pasan = Math.max(0, Math.min(f.hay - f.usan, cualquiera.usan - cualquiera.hay));
+        f.hay -= pasan;
+        cualquiera.hay += pasan;
+      }
+    }
+    const filas = [...tallas.values()].flatMap(tipos => [...tipos.values()])
       .map(f => {
         const diferencia = f.hay - f.usan;
         return { ...f, diferencia, estado: diferencia < 0 ? 'falta' : diferencia === 0 ? 'justo' : 'sobra' };
       })
-      .sort((a, b) => ordenTallas(a.talla, b.talla));
+      // juntas las de cada tipo: Pantalón 28, 30, 32 y despues Overol 28
+      .sort((a, b) => a.tipo.localeCompare(b.tipo) || ordenTallas(a.talla, b.talla));
     return { prenda, titulo, filas };
   });
 }
 
-export function textoTipos(tipos) {
-  const lista = Object.entries(tipos ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  if (lista.length === 1) return lista[0][0];
-  const partes = lista.map(([t, n]) => `${n} ${t}`);
-  return partes.length ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : '';
+// como se llama esa fila: "Overol 28" si es de un tipo, "Pantalón 28" si sirve cualquiera
+export function nombreFila(prenda, { tipo, talla }) {
+  const nombre = tipo || nombres[prenda];
+  return `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} ${talla}`;
 }
 
-// lo que hay que pedir: "3 polos talla S, 2 pares de calzado talla 42"
+const plurales = { buzo: 'buzos', jean: 'jeans', overol: 'overoles', short: 'shorts' };
+
+// lo que hay que pedir: "3 polos talla S", "2 overoles talla 28", "1 par de botines talla 37"
 export function textoPedido(grupos) {
-  const nombre = { polo: ['polo', 'polos'], pantalon: ['pantalón', 'pantalones'], calzado: ['par de calzado', 'pares de calzado'] };
+  const nombre = { polo: ['polo', 'polos'], pantalon: ['pantalón', 'pantalones'] };
   return grupos.flatMap(g => g.filas.filter(f => f.estado === 'falta').map(f => {
     const n = -f.diferencia;
-    const tipos = textoTipos(f.tipos);
-    return `${n} ${nombre[g.prenda][n === 1 ? 0 : 1]} talla ${f.talla}${tipos ? ` (${tipos})` : ''}`;
+    if (g.prenda === 'calzado') return `${n} ${n === 1 ? 'par' : 'pares'} de ${f.tipo || 'calzado'} talla ${f.talla}`;
+    if (plurales[f.tipo]) return `${n} ${n === 1 ? f.tipo : plurales[f.tipo]} talla ${f.talla}`;
+    // un tipo escrito a mano ("de tela gruesa") va aparte
+    return `${n} ${nombre[g.prenda][n === 1 ? 0 : 1]} talla ${f.talla}${f.tipo ? ` (${f.tipo})` : ''}`;
   }));
+}
+
+// "Samuel, Bruno y 3 más"
+export function textoQuienes(quienes, maximo = 3) {
+  if (quienes.length <= maximo) return quienes.join(', ');
+  return `${quienes.slice(0, maximo - 1).join(', ')} y ${quienes.length - maximo + 1} más`;
 }

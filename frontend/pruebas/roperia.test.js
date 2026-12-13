@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nombrePrenda, unidadPrenda, ordenTallas, necesidades, textoPedido, residenteDesdeDoc, nombreConGrupo, textoTalla, textoTipos } from '../src/logica/roperia.js';
+import { nombrePrenda, unidadPrenda, ordenTallas, necesidades, textoPedido, residenteDesdeDoc, nombreConGrupo, textoQuienes, nombreFila } from '../src/logica/roperia.js';
 import { categoriaDeBase, colorCategoria, inventarioDe, textoPresentacion } from '../src/logica/comunes.js';
 
 test('nombre de la prenda (igual que el servidor)', () => {
@@ -54,21 +54,43 @@ test('cada inventario se lee bien de la base', () => {
   assert.equal(colorCategoria('Ropería'), 'rosa');
 });
 
-test('tipo de pantalón y calzado: en la lista para pedir', () => {
+test('quien usa overol necesita un overol: un buzo de su talla no cuenta', () => {
   const residentes = [
-    { nombre: 'Ana', casa: 'Angelitos', polo: 'S', pantalon: '28', pantalonTipo: 'Buzo', calzado: '' },
-    { nombre: 'Beto', casa: 'Angelitos', polo: 'S', pantalon: '28', pantalonTipo: 'buzo', calzado: '36', calzadoTipo: 'botines de caña alta' },
-    { nombre: 'Caro', casa: 'Franciscos', polo: 'S', pantalon: '28', pantalonTipo: 'overol', calzado: '40' },
+    { nombre: 'Ana', pantalon: '28', pantalonTipo: 'Buzo' },
+    { nombre: 'Beto', pantalon: '28', pantalonTipo: 'buzo', calzado: '36', calzadoTipo: 'botines de caña alta' },
+    { nombre: 'Caro', pantalon: '28', pantalonTipo: 'overol', calzado: '40' },
   ].map(residenteDesdeDoc);
-  const [, pantalones, calzado] = necesidades(residentes, []);
-  assert.deepEqual(pantalones.filas[0].tipos, { buzo: 2, overol: 1 });
-  assert.deepEqual(pantalones.filas[0].quienes, ['Ana (buzo)', 'Beto (buzo)', 'Caro (overol)']);
-  assert.equal(textoTipos({ buzo: 2, overol: 1 }), '2 buzo y 1 overol');
-  assert.deepEqual(textoPedido([pantalones, calzado]), [
-    '3 pantalones talla 28 (2 buzo y 1 overol)', '1 par de calzado talla 36 (botines de caña alta)', '1 par de calzado talla 40',
-  ]);
-  assert.equal(textoTalla('28', 'buzo'), '28 · buzo');
-  assert.equal(textoTalla('', 'buzo'), '');
+  const productos = [
+    { prenda: 'pantalon', talla: '28', detalle: 'Buzo', cantidad: 3 },
+    { prenda: 'calzado', talla: '40', detalle: 'zapatillas', cantidad: 1 },
+  ];
+  const [, pantalones, calzado] = necesidades(residentes, productos);
+  assert.deepEqual(pantalones.filas.map(f => [f.talla, f.tipo, f.usan, f.hay, f.estado]), [['28', 'buzo', 2, 3, 'sobra'], ['28', 'overol', 1, 0, 'falta']]);
+  assert.deepEqual(pantalones.filas[1].quienes, ['Caro']);
+  // sin tipo anotado le sirve cualquier calzado de su talla
+  assert.deepEqual(calzado.filas.map(f => [f.talla, f.tipo, f.estado]), [['40', '', 'justo'], ['36', 'botines de caña alta', 'falta']]);
+  assert.deepEqual(textoPedido([pantalones, calzado]), ['1 overol talla 28', '1 par de botines de caña alta talla 36']);
+  assert.equal(nombreFila('pantalon', pantalones.filas[1]), 'Overol 28');
+  assert.equal(nombreFila('calzado', calzado.filas[0]), 'Calzado 40');
+  // escrito a mano: no se inventa el plural
+  assert.deepEqual(textoPedido([{ prenda: 'pantalon', filas: [{ talla: '30', tipo: 'de tela gruesa', diferencia: -2, estado: 'falta' }] }]), ['2 pantalones talla 30 (de tela gruesa)']);
+});
+
+test('lo que sobra de un tipo cubre a quien no tiene tipo, sin quitarle a quien lo pidio', () => {
+  const residentes = [
+    { nombre: 'Ana', pantalon: '30', pantalonTipo: 'buzo' },
+    { nombre: 'Beto', pantalon: '30' },
+    { nombre: 'Caro', pantalon: '30' },
+  ].map(residenteDesdeDoc);
+  const filas = hay => necesidades(residentes, [{ prenda: 'pantalon', talla: '30', detalle: 'buzo azul', cantidad: hay }])[1].filas.map(f => [f.tipo, f.usan, f.hay]);
+  assert.deepEqual(filas(1), [['', 2, 0], ['buzo', 1, 1]]);
+  assert.deepEqual(filas(2), [['', 2, 1], ['buzo', 1, 1]]);
+  assert.deepEqual(filas(5), [['', 2, 2], ['buzo', 1, 3]]);
+});
+
+test('a quienes les falta, sin llenar la pantalla', () => {
+  assert.equal(textoQuienes(['Ana', 'Beto', 'Caro']), 'Ana, Beto, Caro');
+  assert.equal(textoQuienes(['Ana', 'Beto', 'Caro', 'Dani', 'Eva']), 'Ana, Beto y 3 más');
 });
 
 test('en "para quién" de Ropería va el grupo (puede haber dos Gabriel)', () => {

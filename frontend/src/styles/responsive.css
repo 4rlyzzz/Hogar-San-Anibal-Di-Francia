@@ -119,16 +119,13 @@
   .encabezado-derecha .filtros {
     flex: 1;
     min-width: 0;
+    gap: 2px;
+    padding: 3px;
   }
 
   /* el boton Filtros no se encoge: se encogen los de Todos / Por vencer / Stock bajo */
   .encabezado-derecha .btn-filtros {
     flex-shrink: 0;
-    white-space: nowrap;
-  }
-
-  .encabezado-derecha .filtros button {
-    min-width: 0;
     white-space: nowrap;
   }
 
@@ -143,6 +140,20 @@
   .filtros button {
     flex: 1;
     padding: 7px 8px;
+  }
+
+  /* cada boton ocupa segun su texto ("Todos" menos, "Stock bajo" mas): asi el numero no se sale */
+  .encabezado-derecha .filtros button {
+    flex: 1 1 auto;
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+
+  .encabezado-derecha .filtro-numero {
+    min-width: 16px;
+    margin-left: 1px;
+    padding: 1px 4px;
+    font-size: 10px;
   }
 
   .grilla {
@@ -453,7 +464,7 @@
   .fila-insumo { grid-area: insumo; }
   .fila-cantidad { grid-area: cantidad; justify-self: end; }
   .fila-movimiento { grid-area: movimiento; font-size: 11px; }
-  .fila-fecha { grid-area: fecha; font-size: 11px; }
+  .fila-fecha { grid-area: fecha; justify-self: end; font-size: 11px; }
   .fila-responsable { grid-area: responsable; font-size: 11px; }
 
   /* donador: nombre y telefono a la izquierda, donaciones a la derecha */
@@ -653,80 +664,76 @@
     font-size: 11px;
   }
 
-  .alerta-fila {
-    grid-template-columns: 1fr auto auto;
-    grid-template-areas:
-      'insumo categoria prioridad'
-      'tipo tipo tipo';
-    gap: 6px 8px;
-    padding: 11px 14px;
+  .aviso-fila {
+    padding: 10px 14px;
   }
 
-  .alerta-fila.fila-titulos {
+  /* la alerta pasa a la linea de abajo si no entra */
+  .pastilla-alerta {
+    white-space: normal;
+  }
+
+  .encabezado-titulo {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
 
-  .alerta-fila .fila-insumo { grid-area: insumo; }
-  .alerta-fila-prioridad { grid-area: prioridad; justify-self: end; }
-  .alerta-fila-tipo { grid-area: tipo; }
-  .alerta-fila-categoria { grid-area: categoria; justify-self: end; }
+  .encabezado-titulo h1 {
+    flex-shrink: 0;
+  }
 
-  /* menu de abajo: flotante, solo iconos, siempre visible */
-  /* la barra (fija abajo): arriba los iconos, debajo los puntitos de pagina */
+  .encabezado-titulo:has(.lista-encabezado) h1 {
+    margin-bottom: 0;
+  }
+
+  .encabezado .desplegable.lista-encabezado {
+    display: flex;
+    width: auto;
+    min-width: 0;
+    max-width: 60%;
+  }
+
+  .barra-subcategorias {
+    display: none;
+  }
+
+  .resumen-alertas button {
+    flex: 1 1 auto;
+    padding-inline: 6px;
+  }
+
+  .perfil-dato,
+  .perfil-opcion {
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .perfil-dato-titulo {
+    width: 76px;
+  }
+
+  /* las alertas ya estan en la barra de abajo: la campana de arriba sobra */
+  .topbar .campana {
+    display: none;
+  }
+
+  /* barra de abajo: flotante, siempre visible, 4 botones iguales con su nombre */
   .menu-movil {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
     position: fixed;
     left: 12px;
     right: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom));
     z-index: 60;
-    padding: 5px 6px 4px;
+    padding: 6px;
     background: rgba(255, 255, 255, 0.97);
     border: 1px solid #e4eae8;
     border-radius: 22px;
     box-shadow: 0 12px 30px -12px rgba(23, 33, 31, 0.28);
-  }
-
-  /* se ven 5 iconos enteros y el resto se desliza (ninguno queda partido en el borde) */
-  .menu-movil-iconos {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    scroll-snap-type: x mandatory;
-  }
-
-  .menu-movil-iconos::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* ● ○: hay otra pagina de iconos; tocar un puntito lleva a esa pagina */
-  .menu-movil-puntos {
-    display: flex;
-    justify-content: center;
-    gap: 5px;
-    margin-top: 3px;
-  }
-
-  .menu-movil .menu-movil-puntos button {
-    flex: none;
-    width: 4px;
-    height: 4px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: #cfd8d5;
-    transition: width 0.2s, background 0.2s;
-  }
-
-  /* el de la pagina que se ve: mas largo y verde */
-  .menu-movil .menu-movil-puntos button.activo {
-    width: 12px;
-    border-radius: 2px;
-    background: #3fb98f;
   }
 
   /* merchandising: las 4 pestañas no entran en una fila ("Promocionales" quedaba cortada): van de 2 en 2 */
@@ -741,38 +748,43 @@
     white-space: normal;
   }
 
+  /* con "Más" abierto, la barra queda encima de la ventana */
+  .menu-movil.encima {
+    z-index: 91;
+  }
+
   /* icono y su nombre debajo */
-  .menu-movil-iconos button {
-    flex: 0 0 calc((100% - 4 * 4px) / 5);
-    scroll-snap-align: start;
-    min-width: 0;
-    height: 46px;
+  .menu-movil button {
+    height: 50px;
     padding: 4px 2px 3px;
     border: 0;
     border-radius: 14px;
     background: transparent;
-    color: #8b9a95;
+    color: #6f7e79;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-  }
-
-  .menu-movil-texto {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 10px;
+    gap: 3px;
+    font-size: 11px;
     font-weight: 600;
     line-height: 1.1;
   }
 
-  .menu-movil-iconos button svg {
-    flex-shrink: 0;
-    width: 20px;
-    height: 20px;
+  .menu-movil-icono {
+    position: relative;
+    display: flex;
+  }
+
+  .menu-movil-icono svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .menu-movil-icono .campana-numero {
+    top: -7px;
+    right: auto;
+    left: 11px;
   }
 
   /* agregar producto: el "+" flota encima de la barra de abajo (que mide unos 64px con los nombres) */
@@ -785,9 +797,9 @@
     bottom: calc(158px + env(safe-area-inset-bottom));
   }
 
-  .menu-movil-iconos button.activo {
+  .menu-movil button.activo {
     background: #e6f5ee;
-    color: #2d8e6c;
+    color: #1f7355;
   }
 }
 
@@ -811,7 +823,6 @@
 
   .encabezado-derecha .filtros button {
     padding: 10px 4px;
-    font-size: 12px;
   }
 }
 
@@ -831,6 +842,34 @@
     grid-column: 1 / 3;
   }
 
+  .tallas-prendas {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .talla {
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: #f2f6f5;
+    color: #56645f;
+  }
+
+  .talla b {
+    font-weight: 700;
+    color: #17211f;
+  }
+
+  .talla.talla-vacia {
+    display: none;
+  }
+
+  .talla-ninguna {
+    color: #8b9a95;
+  }
+
   .tallas-casa {
     text-align: right;
     color: #6f7e79;
@@ -847,6 +886,13 @@
 
   .falta-fila {
     padding: 10px 14px;
+  }
+
+  /* aqui los titulos si van: sin ellos no se sabe que es cada numero */
+  .falta-fila.fila-titulos {
+    display: grid;
+    padding-block: 8px;
+    font-size: 11px;
   }
 
   .pestanas-roperia {

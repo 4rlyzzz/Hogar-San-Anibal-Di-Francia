@@ -9,6 +9,13 @@ test('iniciales', () => {
   assert.equal(c.iniciales(''), '?');
 });
 
+test('nombre de persona con mayuscula en cada palabra', () => {
+  assert.equal(c.nombrePersona('arlyz valencia flores'), 'Arlyz Valencia Flores');
+  assert.equal(c.nombrePersona('  ángela   de la Cruz '), 'Ángela de la Cruz');
+  assert.equal(c.nombrePersona('Ana McDonald'), 'Ana McDonald');
+  assert.equal(c.nombrePersona(null), '');
+});
+
 test('formato de nombres de productos', () => {
   assert.equal(c.formatoNombre('leche evaporada gloria 1 l'), 'Leche Evaporada Gloria 1 L');
   assert.equal(c.formatoNombre('harina de trigo 500 GR'), 'Harina de Trigo 500 g');
