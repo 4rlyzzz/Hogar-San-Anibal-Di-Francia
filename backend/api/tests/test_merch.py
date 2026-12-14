@@ -61,6 +61,12 @@ class ProductoMerchTests(MerchBase):
         self.assertEqual(self.crear(MERMELADA).status_code, 201)
         self.assertEqual(self.couch.leer('producto', 'producto:merchandising:mermelada-de-fresa')['nombre'], 'Mermelada de fresa')
 
+    def test_la_marca_del_paneton_es_opcional(self):
+        r = self.crear(PANETON, marca='', nombre='Panetón de la casa')
+        self.assertEqual(r.status_code, 201, r.data)
+        doc = self.couch.leer('producto', r.data['id'])
+        self.assertEqual((doc['nombre'], doc['marca']), ('Panetón de la casa', ''))
+
     def test_cada_talla_y_color_es_otro_producto(self):
         self.crear_id(POLO)
         self.crear_id(POLO, talla='L')
@@ -71,7 +77,6 @@ class ProductoMerchTests(MerchBase):
 
     def test_campos_obligatorios_segun_el_tipo(self):
         casos = [
-            (PANETON, {'marca': ''}, 'marca'),
             (PANETON, {'presentacion': ' '}, 'presentación'),
             (PANETON, {'precio': 0}, 'precio'),
             (PANETON, {'precioDescuento': None}, 'precio con descuento'),
@@ -125,9 +130,8 @@ class ProductoMerchTests(MerchBase):
 
 
 class IngresoMerchTests(MerchBase):
-    def test_paneton_pide_fecha_costo_y_guarda_comprobante(self):
+    def test_paneton_pide_costo_y_guarda_comprobante(self):
         doc_id = self.crear_id(PANETON)
-        self.assertIn('vencimiento', self.mover('ingreso', doc_id, cantidad=10, costo_unitario=18).data['error'])
         self.assertIn('costo', self.mover('ingreso', doc_id, cantidad=10, vence=dias(60)).data['error'])
         r = self.mover('ingreso', doc_id, cantidad=10, vence=dias(60), costo_unitario=18.5, proveedor='distribuidora lima',
                        comprobante_tipo='factura', comprobante_numero='F001-123', lote_codigo='L-2026', donador='Alguien')
@@ -160,9 +164,15 @@ class IngresoMerchTests(MerchBase):
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(r.data['movimiento']['tipoMerch'], 'hogar')
 
-    def test_alimento_perecible_del_hogar_pide_fecha(self):
+    def test_la_fecha_de_vencimiento_es_opcional(self):
         doc_id = self.crear_id(MERMELADA)
-        self.assertEqual(self.mover('ingreso', doc_id, cantidad=4).status_code, 400)
+        r = self.mover('ingreso', doc_id, cantidad=4)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertIsNone(r.data['movimiento']['vence'])
+        paneton = self.crear_id(PANETON)
+        self.assertEqual(self.mover('ingreso', paneton, cantidad=2, costo_unitario=18).status_code, 201)
+        con_fecha = self.mover('ingreso', paneton, cantidad=2, costo_unitario=18, vence=dias(60))
+        self.assertEqual(con_fecha.data['movimiento']['vence'], dias(60))
         no_perecible = self.crear_id(MERMELADA, nombre='Galletas', perecible=False)
         self.assertEqual(self.mover('ingreso', no_perecible, cantidad=4).status_code, 201)
 
@@ -197,6 +207,15 @@ class SalidaMerchTests(MerchBase):
         mov = r.data['movimiento']
         self.assertEqual((mov['comprador'], mov['precioUnitario'], mov['total'], mov['medioPago']), ('Rosa Quispe', 20, 60, 'yape-plin'))
         self.assertEqual(mov['para'], [])
+
+    def test_igv_opcional(self):
+        sin = self.mover('salida', self.paneton, cantidad=2).data['movimiento']
+        self.assertEqual((sin['igv'], sin['subtotal'], sin['montoIgv'], sin['total']), (False, 50, 0, 50))
+        con = self.mover('salida', self.paneton, cantidad=2, igv=True).data['movimiento']
+        self.assertEqual((con['igv'], con['subtotal'], con['montoIgv'], con['total']), (True, 50, 9, 59))
+        r = self.mover('salida', self.paneton, cantidad=3, precio_unitario=22.5, igv=True).data['movimiento']
+        self.assertEqual((r['montoIgv'], r['total']), (12.15, 79.65))
+        self.assertFalse(self.mover('salida', self.paneton, cantidad=1, igv='si').data['movimiento']['igv'])
 
     def test_puede_regalarse_pero_no_precio_negativo(self):
         self.assertEqual(self.mover('salida', self.paneton, cantidad=1, precio_unitario=0).status_code, 201)

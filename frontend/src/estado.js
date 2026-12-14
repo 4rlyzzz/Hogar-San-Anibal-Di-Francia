@@ -4,16 +4,22 @@ import { inventarioVacio } from './logica/inventario.js';
 import { filtrosHistorialVacios } from './logica/historial.js';
 import { merchVacio } from './logica/merch.js';
 import { personasVacio } from './logica/personas.js';
+import { minimosIniciales } from './logica/roperia.js';
 
 export const estado = {
   seccion: 'Inicio',
   grafico: { vista: 'Movimientos', periodo: 'Mes', categoria: 'Alimentos' },
   usuarios: { rol: 'Todos', estado: 'Todos', area: 'Todos', orden: 'acceso', invertido: false },
-  alertasOrden: { orden: 'prioridad', invertido: false },
+  // Alertas: 'Todas' o una categoria del inventario
+  alertasArea: 'Todas',
+  // el grupo que se ve: 'Alta', 'Media' o 'Baja'
+  alertasPrioridad: 'Alta',
   historialFiltros: filtrosHistorialVacios(),
   donadoresFiltros: { actividad: 'Todos', anio: 'Todos' },
   inventarioFiltros: inventarioVacio(),
   merchFiltros: merchVacio(),
+  // Ropería: pestaña elegida ('falta', 'prendas' o 'tallas') y casa de la pestaña Tallas
+  roperiaVista: { pestana: 'falta', casa: 'Todas', soloFalta: false },
   proveedoresFiltros: personasVacio(),
   compradoresFiltros: personasVacio(),
   // panel de filtros abierto (o null)
@@ -25,12 +31,18 @@ export const estado = {
   // lista de varios productos que se esta armando (o null)
   lote: null,
   toast: null,
-  menuUsuario: false,
   menuFijo: false,
   // se llenan con los datos del backend al entrar
   alimentos: [],
   salud: [],
+  higiene: [],
+  limpieza: [],
+  roperia: [],
   merch: [],
+  // Ropería > Tallas: la talla de cada residente
+  residentes: [],
+  // Ropería: cuantas prendas debe tener cada niño
+  minimosRoperia: minimosIniciales,
   historial: [],
   donadores: [],
   proveedores: [],
@@ -50,6 +62,8 @@ function suscribirse(oyente) {
   oyentes.add(oyente);
   return () => oyentes.delete(oyente);
 }
+
+export const alRefrescar = suscribirse;
 
 // los componentes que lo usan se vuelven a dibujar en cada refrescar()
 export function useEstado() {

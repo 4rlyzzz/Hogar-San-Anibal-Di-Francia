@@ -67,11 +67,21 @@ input[type="date"][data-vacia]:not(:focus) {
 }
 
 /* colores de estado */
-.verde { background: #e6f5ee; color: #2d8e6c; }
+.verde { background: #e6f5ee; color: #1f7355; }
 .naranja { background: #fdf2e3; color: #b9691b; }
 .rojo { background: #fbeceb; color: #c1423c; }
 .azul { background: #e7f1f8; color: #2f7fb5; }
 .gris { background: #eef2f1; color: #54635e; }
+/* inventarios nuevos: Higiene, Limpieza, Ropería */
+.celeste { background: #e3f5f7; color: #1d8291; }
+.amarillo { background: #fbf4d9; color: #8f6f06; }
+.rosa { background: #fbe9f1; color: #b0437a; }
+.texto-celeste { color: #1d8291; }
+.texto-amarillo { color: #8f6f06; }
+.texto-rosa { color: #b0437a; }
+.barra-celeste { background: #2fa4b5; }
+.barra-amarillo { background: #d4a514; }
+.barra-rosa { background: #d0679b; }
 
 @keyframes aparecer {
   from { opacity: 0; transform: translateY(14px); }
@@ -85,7 +95,9 @@ input[type="date"][data-vacia]:not(:focus) {
 
 /* ---------- menu lateral (desktop) ---------- */
 /* cerrado: solo iconos; se abre al pasar el mouse */
+/* --aire: el relleno de cada boton se ajusta al alto de la pantalla para que entren los 15 sin deslizar */
 .lateral {
+  --aire: clamp(5px, calc((100vh - 690px) / 30), 12px);
   position: fixed;
   top: 0;
   bottom: 0;
@@ -98,8 +110,10 @@ input[type="date"][data-vacia]:not(:focus) {
   padding: 18px 12px;
   background: #fff;
   box-shadow: 1px 0 0 rgba(23, 33, 31, 0.04);
+  /* entra entero (ver --aire); si la pantalla es muy baja se desliza, sin mostrar la barra */
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: none;
   transition: width 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -171,7 +185,7 @@ input[type="date"][data-vacia]:not(:focus) {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 16px;
+  padding: var(--aire, 12px) 16px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -194,7 +208,7 @@ input[type="date"][data-vacia]:not(:focus) {
 
 .menu button.activo {
   background: #e6f5ee;
-  color: #2d8e6c;
+  color: #1f7355;
 }
 
 /* boton para fijar el menu, al fondo */
@@ -234,6 +248,34 @@ input[type="date"][data-vacia]:not(:focus) {
 
 .principal {
   transition: margin-left 0.2s ease;
+}
+
+/* laptop: menos espacio entre grupos y el logo mas chico */
+@media (max-height: 880px) {
+  .lateral {
+    --aire: clamp(3px, calc((100vh - 590px) / 30), 9px);
+    gap: 8px;
+    padding-block: 10px;
+  }
+
+  .lateral .marca {
+    min-height: 52px;
+  }
+
+  .lateral:hover .marca-logo,
+  .lateral:focus-within .marca-logo,
+  .menu-fijo .lateral .marca-logo {
+    width: 52px;
+    height: 52px;
+  }
+
+  .menu {
+    gap: 2px;
+  }
+
+  .menu-grupo {
+    margin: 7px 0 2px;
+  }
 }
 
 /* todo lo que va a la derecha del menu lateral */
@@ -370,6 +412,7 @@ input[type="date"][data-vacia]:not(:focus) {
   border: 1px solid #e4eae8;
   display: grid;
   place-items: center;
+  color: #54635e;
 }
 
 /* cuantas alertas urgentes hay */
@@ -388,6 +431,8 @@ input[type="date"][data-vacia]:not(:focus) {
   font-size: 11px;
   line-height: 14px;
   text-align: center;
+  /* "9+" en una linea: si no, el + se iba abajo y solo se leia 9 */
+  white-space: nowrap;
 }
 
 .usuario {
@@ -404,76 +449,6 @@ input[type="date"][data-vacia]:not(:focus) {
 
 .usuario:hover {
   border-color: #d5dedb;
-}
-
-/* menu que se abre al tocar el usuario */
-.usuario-caja {
-  position: relative;
-}
-
-.usuario-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 70;
-  width: 220px;
-  padding: 6px;
-  background: #fff;
-  border: 1px solid #e5eae8;
-  border-radius: 14px;
-  box-shadow: 0 18px 40px -16px rgba(23, 33, 31, 0.3);
-  animation: aparecer 0.15s ease;
-}
-
-.usuario-menu-datos {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px 12px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid #eef2f1;
-}
-
-.usuario-menu-datos b {
-  font-size: 13px;
-}
-
-.usuario-menu-datos span {
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  color: #7c8b86;
-}
-
-.usuario-menu button {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: #c1423c;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.usuario-menu button:hover {
-  background: #fbeceb;
-}
-
-/* opciones normales del menu; cerrar sesion queda en rojo */
-.usuario-menu .usuario-menu-opcion {
-  color: #3d4b46;
-}
-
-.usuario-menu .usuario-menu-opcion:hover {
-  background: #f1f5f4;
-}
-
-.usuario-menu button svg {
-  width: 18px;
-  height: 18px;
 }
 
 .avatar {
@@ -613,12 +588,12 @@ input[type="date"][data-vacia]:not(:focus) {
 .btn-gris:hover { background: #edf2f0; }
 .btn-azul { border: 1px solid #d8e6ef; background: #f2f8fc; color: #23698f; }
 .btn-azul:hover { background: #e4f0f8; }
-.btn-verde-claro { border: 1px solid #dceee6; background: #effaf5; color: #2d8e6c; }
+.btn-verde-claro { border: 1px solid #dceee6; background: #effaf5; color: #1f7355; }
 .btn-verde-claro:hover { background: #e2f4ec; }
 .btn-blanco { border: 1px solid #e0e7e4; background: #fff; color: #3d4b46; }
-.btn-verde { border: 1px solid #2d8e6c; background: #3fb98f; color: #fff; font-weight: 700; }
+.btn-verde { border: 1px solid #1f7355; background: #1f7f5f; color: #fff; font-weight: 700; }
 .btn-rojo { border: 1px solid #b8402f; background: #d9534f; color: #fff; font-weight: 700; }
-.btn-verde:hover { background: #37a982; }
+.btn-verde:hover { background: #1a6c51; }
 
 .btn-cerrar {
   margin-left: auto;
@@ -666,7 +641,7 @@ input[type="date"][data-vacia]:not(:focus) {
   height: 7px;
   margin-right: 10px;
   border-radius: 50%;
-  background: #3fb98f;
+  background: #1f7f5f;
 }
 
 /* menu de abajo, solo en celular */

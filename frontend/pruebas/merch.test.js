@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  nombreMerch, nombreMerchDisponible, baseMerch, precioSugerido, pideVence, puedeVence, llevaProveedor, pideProveedor, llevaCosto, textoMerch, textoTipo, textoPrecio,
+  nombreMerch, nombreMerchDisponible, baseMerch, precioSugerido, puedeVence, totalVenta, montoIgv, llevaProveedor, pideProveedor, llevaCosto, textoMerch, textoTipo, textoPrecio,
   soles, filtrarMerch, merchVacio, chipsMerch, tipoDeMovimiento, textoTipoMovimiento,
 } from '../src/logica/merch.js';
 import { listaPersonas, personasVacio, montoDe, tiposDe, movimientosDePersona } from '../src/logica/personas.js';
@@ -54,8 +54,7 @@ test('precio con descuento desde la cantidad minima', () => {
 });
 
 test('que pide cada tipo', () => {
-  assert.deepEqual([pideVence(paneton), pideVence(mermelada), pideVence({ ...mermelada, perecible: false }), pideVence(polo)], [true, true, false, false]);
-  assert.deepEqual([puedeVence({ ...mermelada, perecible: false }), puedeVence(rosario)], [true, false]);
+  assert.deepEqual([puedeVence(paneton), puedeVence(mermelada), puedeVence({ ...mermelada, perecible: false }), puedeVence(rosario), puedeVence(polo)], [true, true, true, false, false]);
   assert.deepEqual([llevaProveedor(paneton), pideProveedor(paneton), pideProveedor(polo), llevaProveedor(rosario)], [true, false, true, false]);
   assert.deepEqual([llevaCosto(paneton), llevaCosto(polo), llevaCosto(rosario)], [true, true, false]);
 });
@@ -319,4 +318,16 @@ test('reglas de merchandising', () => {
   assert.equal(reglas.ruc('2012').ok, false);
   assert.equal(reglas.telefonoOpcional('').ok, true);
   assert.equal(reglas.telefonoOpcional('12').ok, false);
+});
+
+test('IGV opcional en la venta (igual que el servidor)', () => {
+  assert.equal(totalVenta(25, 2), 50);
+  assert.equal(totalVenta(25, 2, true), 59);
+  assert.equal(montoIgv(67.5), 12.15);
+  assert.equal(totalVenta(22.5, 3, true), 79.65);
+});
+
+test('la marca del panetón es opcional', () => {
+  assert.equal(nombreMerch({ tipoMerch: 'paneton', nombreBase: 'Panetón de la casa', marca: '' }), 'Panetón de la casa');
+  assert.equal(nombreMerch({ tipoMerch: 'paneton', nombreBase: 'Panetón', marca: 'Todinno' }), 'Panetón Todinno');
 });

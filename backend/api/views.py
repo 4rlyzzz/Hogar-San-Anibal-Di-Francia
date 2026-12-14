@@ -23,7 +23,7 @@ from .couchdb_service import (
     slug,
 )
 from .authentication import IsAdminRole
-from . import merch
+from . import categorias, merch
 
 # Hash de relleno: se usa cuando el usuario no existe para que la respuesta
 # tarde lo mismo y no se pueda averiguar qué usuarios existen por el tiempo.
@@ -112,6 +112,18 @@ def _leer_area(texto):
     return area[0].upper() + area[1:], None
 
 
+PARTICULAS = ('de', 'del', 'la', 'las', 'los', 'y')
+
+
+def _nombre_persona(texto):
+    """Mayuscula en cada palabra: 'ana de la cruz' -> 'Ana de la Cruz' (como nombrePersona en comunes.js)"""
+    partes = str(texto or '').split()
+    return ' '.join(
+        p.lower() if i and p.lower() in PARTICULAS else p[0].upper() + p[1:]
+        for i, p in enumerate(partes)
+    )
+
+
 def _usuario_de(doc):
     return str(doc.get('usuario') or doc.get('username') or '').lower()
 
@@ -136,12 +148,8 @@ def _nombre_donador(nombre):
 
 
 def grupo_categoria(categoria):
-    categoria = str(categoria or '').lower()
-    if categoria in ('salud', 'medicinas', 'higiene'):
-        return 'salud'
-    if categoria == merch.CATEGORIA:
-        return merch.CATEGORIA
-    return 'alimentos'
+    """El inventario de la base: alimentos, salud, higiene, limpieza, roperia o merchandising (categorias.py)."""
+    return categorias.grupo(categoria)
 
 
 class CustomLoginView(APIView):
@@ -287,6 +295,21 @@ class InventarioListCreateView(APIView):
             'unidos': datos.get('unidos', [])
         }
 
+        try:
+            doc_data['subcategoria'] = categorias.subcategoria(categoria, datos.get('subcategoria'))
+        except ValueError as e:
+            return Response({'error': str(e)}, status=400)
+
+        if categoria == 'roperia':
+            # la prenda y su talla; el nombre sale de ellas ("Polo talla M"), asi Tallas las encuentra
+            try:
+                prenda = categorias.prenda_desde(datos)
+            except ValueError as e:
+                return Response({'error': str(e)}, status=400)
+            doc_data.update(prenda, nombre=categorias.nombre_prenda(prenda),
+                            unidad=categorias.unidad_prenda(prenda['prenda'], datos.get('unidad')),
+                            envase=None, contenido=None, medida=None)
+
         if not doc_data['nombre']:
             return Response({'error': 'El nombre del producto es obligatorio'}, status=400)
 
@@ -373,7 +396,13 @@ class InventarioDetailView(APIView):
 
         def cambiar(doc):
             if not merch.es_merch(doc):
-                return doc_data
+                if 'subcategoria' not in request.data:
+                    return doc_data
+                try:
+                    sub = categorias.subcategoria(grupo_categoria(doc.get('categoria')), request.data['subcategoria'])
+                except ValueError as e:
+                    raise DatoInvalido(str(e))
+                return {**doc_data, 'subcategoria': sub}
             try:
                 return {**doc_data, **merch.cambios_producto(doc, request.data)}
             except merch.DatoInvalido as e:
@@ -547,6 +576,8 @@ class UsuariosListCreateView(APIView):
             return Response({'error': 'Ese usuario ya existe'}, status=409)
 
         doc_data['usuario'] = nombre_usuario
+        if 'nombre' in doc_data:
+            doc_data['nombre'] = _nombre_persona(doc_data['nombre'])
         doc_data['clave'] = make_password(raw_password)
         # quien y cuando la creo (sale del token, no del cliente)
         doc_data['creado'] = _ahora()
@@ -716,3 +747,168 @@ class CambiarUsuarioView(APIView):
             return Response(data, status=status_code)
         cache.delete(f"couch_user:{doc['_id']}")
         return Response({'ok': True, 'usuario': nuevo}, status=200)
+
+
+# ---------- Ropería > Tallas: la talla de cada residente ----------
+# Con esto la app calcula que prendas faltan o sobran (y que pedir en donaciones).
+# Los nombres los ingresa el hogar desde la app: nunca van en el codigo.
+LARGO_TALLA = categorias.LARGO_TALLA
+LARGO_TIPO = 30
+
+
+def _residente_desde(datos):
+    """Campos validados de un residente. Lanza DatoInvalido con el mensaje para la pantalla."""
+    def talla(campo):
+        return categorias.texto(datos.get(campo), LARGO_TALLA).upper()
+
+    doc = {
+        # nombres y apellidos completos; la app muestra el primer nombre y el primer apellido (categorias.nombre_corto)
+        'nombre': nombre_propio(categorias.texto(datos.get('nombre'), 60)),
+        'apellidos': categorias.apellidos_propios(categorias.texto(datos.get('apellidos'), 60)),
+        'casa': nombre_propio(categorias.texto(datos.get('casa'), 30)),
+        'polo': talla('polo'),
+        'poloTipo': categorias.texto(datos.get('poloTipo'), LARGO_TIPO).lower(),
+        'pantalon': talla('pantalon'),
+        'pantalonTipo': categorias.texto(datos.get('pantalonTipo'), LARGO_TIPO).lower(),
+        # vacio = no usa (o no requiere) esa prenda
+        'calzado': talla('calzado'),
+        'calzadoTipo': categorias.texto(datos.get('calzadoTipo'), LARGO_TIPO).lower(),
+        'nota': categorias.texto(datos.get('nota'), 100),
+    }
+    if not doc['nombre']:
+        raise DatoInvalido('Falta el nombre')
+    if not doc['apellidos']:
+        raise DatoInvalido('Faltan los apellidos')
+    if not doc['casa']:
+        raise DatoInvalido('Falta el grupo')
+    return doc
+
+
+def _completo(doc):
+    """'Mateo Alejandro Quispe Mamani' (para reconocer al mismo niño)."""
+    return f"{doc.get('nombre') or ''} {doc.get('apellidos') or ''}".strip()
+
+
+def _prendas_desde(datos, que):
+    """{'polo': 2} -> solo las prendas que se cuentan, enteras de 0 a 99. Lanza DatoInvalido."""
+    if datos is None:
+        return {}
+    if not isinstance(datos, dict):
+        raise DatoInvalido(f'{que} no es válido')
+    cuantas = {}
+    for prenda in categorias.PRENDAS_POR_NINO:
+        n = datos.get(prenda)
+        if n is None:
+            continue
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 99:
+            raise DatoInvalido(f'{que}: pon un número entero de 0 a 99')
+        cuantas[prenda] = n
+    return cuantas
+
+
+def _residente_repetido(doc, excepto=None):
+    """El que ya tiene ese nombre completo en esa casa (en casas distintas puede repetirse). False si fallo."""
+    existentes, status_code = get_documents_by_type('residente')
+    if status_code == 404:
+        return None
+    if status_code != 200:
+        return False
+    clave = (slug(_completo(doc)), slug(doc['casa']))
+    return next((d for d in existentes if d['_id'] != excepto and (slug(_completo(d)), slug(d.get('casa'))) == clave), None)
+
+
+class ResidentesListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        data, status_code = get_documents_by_type('residente')
+        # base todavia sin preparar: lista vacia (la app sigue funcionando)
+        if status_code == 404:
+            return Response([], status=200)
+        return Response(data, status=status_code)
+
+    def post(self, request):
+        try:
+            doc = _residente_desde(request.data)
+            doc['tiene'] = {**dict.fromkeys(categorias.PRENDAS_POR_NINO, 0), **_prendas_desde(request.data.get('tiene'), 'Cuántas tiene')}
+        except DatoInvalido as e:
+            return Response({'error': str(e)}, status=400)
+        repetido = _residente_repetido(doc)
+        if repetido is False:
+            return Response({'error': 'Error al consultar la base de datos'}, status=503)
+        if repetido:
+            return Response({'error': f"{_completo(doc)} ya está en {doc['casa']}"}, status=409)
+        doc.update(tipo='residente', creadoPor=getattr(request.user, 'nombre', ''), creado=_ahora())
+        data, status_code = create_document(doc, f"residente:{slug(doc['casa'])}:{slug(_completo(doc))}")
+        if status_code == 404:
+            return Response({'error': 'Falta preparar la base de datos: corre "python manage.py setup_couch"'}, status=503)
+        if status_code == 409:
+            return Response({'error': f"{_completo(doc)} ya está en {doc['casa']} (otra persona lo acaba de agregar)"}, status=409)
+        return Response(data, status=status_code)
+
+
+class ResidenteDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request, doc_id):
+        try:
+            cambios = _residente_desde(request.data)
+            tiene = _prendas_desde(request.data.get('tiene'), 'Cuántas tiene')
+        except DatoInvalido as e:
+            return Response({'error': str(e)}, status=400)
+        repetido = _residente_repetido(cambios, excepto=doc_id)
+        if repetido is False:
+            return Response({'error': 'Error al consultar la base de datos'}, status=503)
+        if repetido:
+            return Response({'error': f"{_completo(cambios)} ya está en {cambios['casa']}"}, status=409)
+
+        def cambiar(doc):
+            # la ropa de la talla anterior ya no le queda: empieza de 0 (si no se dijo cuantas tiene)
+            # lo que no se cambio aqui se deja: pudo sumarse una entrega mientras se editaba
+            crecio = {p: 0 for p in categorias.PRENDAS_POR_NINO if doc.get(p) and doc[p] != cambios[p]}
+            return {**cambios, 'tiene': {**(doc.get('tiene') or {}), **crecio, **tiene}}
+
+        data, status_code = actualizar_con_reintento(doc_id, 'residente', cambiar)
+        return Response(data, status=status_code)
+
+    def delete(self, request, doc_id):
+        if getattr(request.user, 'rol', None) != 'Administrador':
+            return Response({'error': 'Solo administradores pueden quitar a alguien de Tallas'}, status=403)
+        rev = request.query_params.get('_rev') or request.data.get('_rev')
+        if not rev:
+            return Response({'error': "Se requiere '_rev' para eliminar"}, status=400)
+        data, status_code = delete_document(doc_id, rev, 'residente')
+        return Response(data, status=status_code)
+
+
+# cuantas prendas debe tener cada niño: un solo documento para todo el hogar
+MINIMOS_ID = 'minimos:roperia'
+
+
+class MinimosRoperiaView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        doc, status_code = get_document_by_id(MINIMOS_ID, 'minimos')
+        if status_code not in (200, 404):
+            return Response(doc, status=status_code)
+        guardados = doc if status_code == 200 else {}
+        return Response({p: guardados.get(p, n) for p, n in categorias.MINIMOS_INICIALES.items()})
+
+    def put(self, request):
+        if getattr(request.user, 'rol', None) != 'Administrador':
+            return Response({'error': 'Solo administradores pueden cambiar el mínimo por niño'}, status=403)
+        try:
+            minimos = _prendas_desde(dict(request.data), 'El mínimo')
+        except DatoInvalido as e:
+            return Response({'error': str(e)}, status=400)
+        if set(minimos) != set(categorias.PRENDAS_POR_NINO):
+            return Response({'error': 'Falta el mínimo de una prenda'}, status=400)
+        data, status_code = actualizar_con_reintento(MINIMOS_ID, 'minimos', lambda doc: minimos)
+        if status_code == 404:
+            data, status_code = create_document({'tipo': 'minimos', **minimos}, MINIMOS_ID)
+            if status_code == 409:  # otra persona lo acaba de crear
+                data, status_code = actualizar_con_reintento(MINIMOS_ID, 'minimos', lambda doc: minimos)
+        if status_code not in (200, 201):
+            return Response({'error': 'No se pudo guardar el mínimo: vuelve a intentarlo'}, status=503)
+        return Response(minimos)

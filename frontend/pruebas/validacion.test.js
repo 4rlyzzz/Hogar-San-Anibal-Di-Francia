@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reglas, limpiarTexto, cantidadDe, fechaValida, codigoBarras, claveNueva, nombreUsuario } from '../src/validacion.js';
+import { reglas, limpiarTexto, cantidadDe, fechaValida, codigoBarras, claveNueva, nombreUsuario, revisarCampo } from '../src/validacion.js';
 import { enDias } from './ayuda.js';
 
 const ok = (r, valor) => assert.deepEqual(r, { ok: true, valor });
@@ -81,4 +81,14 @@ test('dictado limpia signos raros y limita el largo', () => {
   falla(reglas.dictado('   '));
   falla(reglas.dictado('a'.repeat(1001)));
   assert.equal(reglas.dictado('a'.repeat(1000)).ok, true);
+});
+
+test('al salir de un campo se revisa lo escrito; vacío o sin regla, no', () => {
+  assert.equal(revisarCampo('donador-telefono', ''), '');
+  assert.notEqual(revisarCampo('donador-telefono', '12'), '');
+  assert.equal(revisarCampo('donador-telefono', '922 461 547'), '');
+  assert.notEqual(revisarCampo('cantidad', '0'), '');
+  assert.equal(revisarCampo('cantidad', '2,5'), '');
+  assert.notEqual(revisarCampo('vencimiento', '2020-01-01'), '');
+  assert.equal(revisarCampo('nota', '?'), '');
 });

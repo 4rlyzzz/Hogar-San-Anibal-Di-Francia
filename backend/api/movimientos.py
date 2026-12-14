@@ -22,13 +22,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import merch
+from . import categorias, merch
 from .authentication import IsAdminRole
 from .couchdb_service import (
     actualizar_con_reintento,
     create_document,
     delete_document,
     get_document_by_id,
+    get_documents_by_type,
+    slug,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,7 +196,7 @@ def _fecha_vence(valor):
 def _categoria(producto):
     if merch.es_merch(producto):
         return merch.NOMBRE_CATEGORIA
-    return 'Salud' if str(producto.get('categoria', '')).lower() in ('salud', 'medicinas', 'higiene') else 'Alimentos'
+    return categorias.nombre(producto)
 
 
 def _merch(funcion, *args):
@@ -202,6 +204,41 @@ def _merch(funcion, *args):
         return funcion(*args)
     except merch.DatoInvalido as e:
         raise Rechazo(str(e))
+
+
+# baja: la ropa ya no sirve (rota, vieja...)
+DESTINOS = ('hogar', 'grupo', 'ninos', 'lugar', 'baja')
+
+
+def _es_roperia(producto):
+    return not merch.es_merch(producto) and categorias.grupo(producto.get('categoria')) == 'roperia'
+
+
+def _nombres(datos):
+    return [_texto(n, 100) for n in (datos.get('para') or []) if isinstance(n, str) and n.strip()][:20]
+
+
+def _destino(datos, cantidad):
+    para = list(dict.fromkeys(_nombres(datos)))
+    destino = datos.get('destino') or ('ninos' if para else 'hogar')
+    if destino not in DESTINOS:
+        raise Rechazo('Elige a dónde va la salida')
+    lugar = _texto(datos.get('lugar'), 60) if destino in ('grupo', 'lugar') else ''
+    if destino == 'grupo' and not lugar:
+        raise Rechazo('Elige el grupo')
+    if destino == 'lugar' and not lugar:
+        raise Rechazo('Escribe a qué lugar va')
+    if destino == 'ninos' and not para:
+        raise Rechazo('Elige para quién es')
+    # a cada niño se le cuenta lo que recibio: tiene que poder repartirse igual
+    if destino == 'ninos' and cantidad % len(para):
+        raise Rechazo(f'{_num(cantidad)} no se puede repartir igual entre {len(para)} niños: registra una salida para cada uno')
+    if destino == 'baja':
+        motivo = _texto(datos.get('motivo'), 60)
+        if not motivo:
+            raise Rechazo('Elige por qué ya no sirve')
+        return {'destino': destino, 'lugar': '', 'para': [], 'motivo': motivo}
+    return {'destino': destino, 'lugar': lugar, 'para': para if destino == 'ninos' else []}
 
 
 # ---------- cada tipo de movimiento ----------
@@ -223,13 +260,22 @@ def _ingreso(producto, datos):
     if codigo and re.fullmatch(r'[0-9A-Za-z-]{4,32}', codigo) and codigo not in (producto.get('codigosBarras') or []):
         producto['codigosBarras'] = [*(producto.get('codigosBarras') or []), codigo]
     donador = '' if extra else _texto(datos.get('donador'), 60)
+    para = _nombres(datos)[:1] if _es_roperia(producto) else []
     movimiento = {
         'movimiento': 'Ingreso', 'cantidad': cantidad,
         'donador': donador, 'actividad': _texto(datos.get('actividad'), 40) if donador else '',
         'loteId': lote['id'], 'vence': lote['vence'],
         **({'inicial': True} if datos.get('inicial') is True else {}),
+        **({'para': para} if para else {}),
         **extra,
     }
+    if para:
+        movimiento['saldo'] = producto['cantidad']
+        usados = _descontar([(lote, cantidad)])
+        producto['cantidad'] = _redondear(producto['cantidad'] - cantidad)
+        movimiento['_salida'] = {'movimiento': 'Salida', 'cantidad': cantidad, 'destino': 'ropero', 'lugar': '',
+                                 'para': para, 'lotes': usados}
+        return movimiento, {'delta': 0, 'usados': [], 'lote_nuevo': lote['id']}
     return movimiento, {'delta': cantidad, 'usados': [], 'lote_nuevo': lote['id']}
 
 
@@ -243,10 +289,10 @@ def _salida(producto, datos):
             + (f' ({_num(vencida)} vencidos no cuentan)' if vencida else '')
             + ' (otra persona pudo registrar una salida al mismo tiempo)', producto)
     extra = _merch(merch.extra_salida, producto, datos, cantidad) if merch.es_merch(producto) else {}
+    destino = _destino(datos, cantidad) if _es_roperia(producto) else {'para': [] if extra else _nombres(datos)}
     usados = _descontar(_plan(producto, cantidad))
     producto['cantidad'] = _redondear(float(producto.get('cantidad') or 0) - cantidad)
-    para = [] if extra else [_texto(n, 30) for n in (datos.get('para') or []) if isinstance(n, str) and n.strip()][:20]
-    movimiento = {'movimiento': 'Salida', 'cantidad': cantidad, 'para': para, 'lotes': usados, **extra}
+    movimiento = {'movimiento': 'Salida', 'cantidad': cantidad, **destino, 'lotes': usados, **extra}
     return movimiento, {'delta': -cantidad, 'usados': usados, 'lote_nuevo': None}
 
 
@@ -324,12 +370,49 @@ def _documento_movimiento(producto, movimiento, datos, request, momento):
         'observaciones': _texto(datos.get('observaciones'), 200),
         'saldo': producto['cantidad'],
         **({'tipoMerch': producto.get('tipoMerch'), 'subcategoria': producto.get('subcategoria')} if merch.es_merch(producto) else {}),
+        **({'subcategoria': producto['subcategoria']} if not merch.es_merch(producto) and producto.get('subcategoria') else {}),
         **movimiento,
     }
 
 
 def _respuesta_rechazo(e):
     return Response({'error': e.mensaje, **({'producto': e.producto} if e.producto else {})}, status=e.status)
+
+
+def _sumar_a_ninos(producto, movimiento):
+    """Suma la ropa entregada a lo que tiene cada niño de Tallas. Devuelve los que cambiaron.
+    La entrega ya esta guardada: si esto falla no se deshace (la cuenta se corrige a mano en Tallas)."""
+    prenda = producto.get('prenda')
+    para = movimiento.get('para') or []
+    if movimiento.get('destino') not in ('ninos', 'ropero') or prenda not in categorias.PRENDAS_POR_NINO or not para:
+        return []
+    residentes, status = get_documents_by_type('residente')
+    if status != 200:
+        logger.error('Entrega de ropa sin contar en Tallas (%s): %s', status, movimiento.get('destino'))
+        return []
+    cada_uno = int(movimiento['cantidad'] // len(para))
+
+    def sumar(doc):
+        tiene = doc.get('tiene') or {}
+        return {'tiene': {**tiene, prenda: int(tiene.get(prenda) or 0) + cada_uno}}
+
+    etiquetas = categorias.etiquetas_ninos(residentes)
+    cambiados = []
+    for nombre in para:
+        # como se elige en la app: "Mateo Quispe", o "Mateo Quispe (Franciscos)" si hay dos;
+        # tambien como se elegia antes de los apellidos: "Mateo (Franciscos)" o "Mateo" si no hay dos
+        clave = slug(nombre)
+        suyos = [r for r in residentes if slug(etiquetas[r['_id']]) == clave] \
+            or [r for r in residentes if slug(f"{r.get('nombre')} ({r.get('casa')})") == clave] \
+            or [r for r in residentes if slug(r.get('nombre')) == clave]
+        if len(suyos) != 1:
+            continue
+        doc, status = actualizar_con_reintento(suyos[0]['_id'], 'residente', sumar)
+        if status == 200:
+            cambiados.append(doc)
+        else:
+            logger.error('Entrega de ropa sin contar en Tallas (%s): %s', status, suyos[0]['_id'])
+    return cambiados
 
 
 class RegistrarMovimientoView(APIView):
@@ -366,19 +449,33 @@ class RegistrarMovimientoView(APIView):
         if status != 200:
             return Response(producto, status=status)
 
-        documento = _documento_movimiento(producto, resultado['movimiento'], datos, request, _ahora())
-        guardado, status = create_document(documento)
-        if status not in (200, 201):
-            # sin movimiento no puede quedar el stock cambiado
-            _deshacer(producto['_id'], resultado['deshacer'])
-            return Response({'error': 'No se pudo guardar el movimiento: no se cambió el stock. Vuelve a intentarlo'}, status=502)
+        movimiento = dict(resultado['movimiento'])
+        salida = movimiento.pop('_salida', None)
+        momento = _ahora()
+        documentos = [_documento_movimiento(producto, movimiento, datos, request, momento)]
+        if salida:
+            documentos.append(_documento_movimiento(producto, salida, {**datos, 'observaciones': ''}, request, momento + timedelta(milliseconds=1)))
+        guardados = []
+        for documento in documentos:
+            guardado, status = create_document(documento)
+            if status not in (200, 201):
+                # sin movimiento no puede quedar el stock cambiado
+                for hecho in guardados:
+                    delete_document(hecho['_id'], hecho['_rev'], 'movimiento')
+                _deshacer(producto['_id'], resultado['deshacer'])
+                return Response({'error': 'No se pudo guardar el movimiento: no se cambió el stock. Vuelve a intentarlo'}, status=502)
+            guardados.append({**documento, '_id': guardado.get('id'), '_rev': guardado.get('rev')})
 
-        return Response({'producto': producto, 'movimiento': {**documento, '_id': guardado.get('id'), '_rev': guardado.get('rev')}}, status=201)
+        residentes = _sumar_a_ninos(producto, guardados[-1])
+        return Response({'producto': producto, 'movimiento': guardados[0], 'movimientos': guardados,
+                         **({'residentes': residentes} if residentes else {})}, status=201)
 
 
 def _misma_presentacion(a, b):
     igual = lambda x, y: str(x if x is not None else '').lower() == str(y if y is not None else '').lower()
     campos = ('unidad', 'contenido', 'medida') + (('tipoMerch', 'subcategoria', 'talla') if merch.es_merch(a) else ())
+    if categorias.grupo(a.get('categoria')) == 'roperia':
+        campos += ('prenda', 'talla')
     return all(igual(a.get(c), b.get(c)) for c in campos) and _categoria(a) == _categoria(b)
 
 
@@ -401,7 +498,8 @@ class UnirProductosView(APIView):
 
         def sumar(destino):
             if not _misma_presentacion(origen, destino):
-                raise Rechazo('Solo se pueden unir productos con la misma presentación')
+                que = 'prenda y talla' if categorias.grupo(origen.get('categoria')) == 'roperia' else 'presentación'
+                raise Rechazo(f'Solo se pueden unir productos con la misma {que}')
             lotes = [copy.deepcopy(l) for l in _con_stock(origen)]
             agregado.update(lotes=[l['id'] for l in lotes], cantidad=float(origen.get('cantidad') or 0),
                             nombres=[origen.get('nombre'), *(origen.get('unidos') or [])])

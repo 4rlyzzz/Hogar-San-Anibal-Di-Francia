@@ -9,11 +9,53 @@ export function iniciales(nombre) {
   return letras.toUpperCase();
 }
 
+// ---------- los inventarios, en un solo lugar ----------
+// categoria: como se llama en la pantalla; lista: donde esta en el estado (estado.roperia);
+// base: como se guarda en CouchDB (igual que backend/api/categorias.py); color: sus pastillas e iconos
+export const inventarios = [
+  { categoria: 'Alimentos', lista: 'alimentos', base: 'alimentos', color: 'verde' },
+  { categoria: 'Salud', lista: 'salud', base: 'salud', color: 'azul' },
+  { categoria: 'Higiene', lista: 'higiene', base: 'higiene', color: 'celeste' },
+  { categoria: 'Limpieza', lista: 'limpieza', base: 'limpieza', color: 'amarillo' },
+  { categoria: 'Ropería', lista: 'roperia', base: 'roperia', color: 'rosa' },
+  { categoria: 'Merchandising', lista: 'merch', base: 'merchandising', color: 'morado' },
+];
+const porCategoria = Object.fromEntries(inventarios.map(i => [i.categoria, i]));
+export const inventarioDe = categoria => porCategoria[categoria];
+
+export const subcategorias = {
+  Alimentos: [['secos', 'Secos'], ['desayunos', 'Desayunos y cereales'], ['lacteos', 'Lácteos y huevos'], ['conservas', 'Conservas'], ['condimentos', 'Condimentos'], ['frescos', 'Frescos']],
+  Higiene: [['frecuente', 'Mayor frecuencia'], ['corporal', 'Higiene corporal'], ['piel', 'Cuidado de la piel']],
+  Salud: [['medicamentos', 'Medicamentos'], ['farmacia', 'Farmacia']],
+};
+export const ejemplosSubcategoria = {
+  secos: 'Arroz, azúcar, harina, menestras, fideos, quinua…',
+  desayunos: 'Cereales, maca, cocoa, mates, mermelada, café…',
+  lacteos: 'Leche, quesos, huevos, mantequilla, yogurt…',
+  conservas: 'Aceite, atún, gelatina, levadura, salsa de tomate…',
+  condimentos: 'Sal, sillao, vinagre, comino, orégano, canela…',
+  frescos: 'Papa, verduras, frutas, pollo, pan…',
+  frecuente: 'Pañales, guantes, pañitos húmedos',
+  corporal: 'Pasta y cepillo dental, jabón, shampoo, papel higiénico…',
+  piel: 'Bloqueador, repelente, cremas',
+  medicamentos: 'Los de uso frecuente (las recetas de cada uno)',
+  farmacia: 'Los de vez en cuando, de uso general',
+};
+export const subcategoriasInventario = categoria => subcategorias[categoria] ?? [];
+export const nombreSubcategoria = (categoria, valor) => subcategoriasInventario(categoria).find(([v]) => v === valor)?.[1] ?? '';
+
+// lo guardado en la base ('roperia', 'Ropería', 'medicinas') -> 'Ropería'. Lo desconocido, Alimentos (como antes)
+const sinTildes = t => String(t ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function categoriaDeBase(valor) {
+  const v = sinTildes(valor);
+  if (v === 'medicinas') return 'Salud';
+  return inventarios.find(i => i.base === v || sinTildes(i.categoria) === v)?.categoria ?? 'Alimentos';
+}
+
 // nombre visible de cada categoria
-export const nombresCategoria = { Alimentos: 'Alimentos', Salud: 'Salud e higiene', Merchandising: 'Merchandising' };
+export const nombresCategoria = Object.fromEntries(inventarios.map(i => [i.categoria, i.categoria]));
 export const nombreCategoria = categoria => nombresCategoria[categoria] || categoria;
-const coloresCategoria = { Alimentos: 'verde', Salud: 'azul', Merchandising: 'morado' };
-export const colorCategoria = categoria => coloresCategoria[categoria] || 'gris';
+export const colorCategoria = categoria => porCategoria[categoria]?.color || 'gris';
 
 export const mediosPago = [['efectivo', 'Efectivo'], ['yape-plin', 'Yape / Plin'], ['transferencia', 'Transferencia']];
 
@@ -65,6 +107,7 @@ export function momento(fila) {
 export const envases = {
   bolsas: 'Bolsa', latas: 'Lata', sacos: 'Saco', cajas: 'Caja', paquetes: 'Paquete', botellas: 'Botella',
   frascos: 'Frasco', sobres: 'Sobre', blísters: 'Blíster', ampollas: 'Ampolla', tubos: 'Tubo',
+  galones: 'Galón', potes: 'Pote',
 };
 
 // 'bolsas' -> 'Bolsa'
@@ -80,8 +123,15 @@ export function pluralizar(singular) {
   return s + 'es';
 }
 
+// 'M', '38' o '38-40' son tallas; 'grande' o '2 plazas' no (igual que backend/api/categorias.py)
+export const esTalla = t => /^(X{0,3}S|M|X{0,3}L|\d{1,3}(-\d{1,3})?)$/i.test(t ?? '');
+// 'Talla M' o '2 plazas'
+export const textoTalla = t => (esTalla(t) ? `Talla ${t}` : t || '');
+
 // 'Bolsa x 1 kg'; '' si es suelto
 export function textoPresentacion(item) {
+  // ropería: 'Talla M · buzo'
+  if (item.prenda) return [textoTalla(item.talla), item.prenda !== 'otro' && item.detalle].filter(Boolean).join(' · ') || 'Sin talla';
   if (!item.contenido || !item.medida) return '';
   return `${item.envase || envaseSingular(item.unidad)} x ${item.contenido} ${item.medida}`;
 }
@@ -173,6 +223,8 @@ export const motivosAjuste = [
   'Error al registrar un movimiento',
   'Otro',
 ];
+// por que sale la ropa que ya no sirve
+export const motivosBajaRopa = ['Rota', 'Vieja o muy gastada', 'Manchada'];
 // motivo de los ajustes que corrigen a otro
 export const motivoCorreccion = 'Corrección de un ajuste anterior';
 
@@ -216,17 +268,27 @@ export function textoPara(fila) {
   return ninos.length > 1 ? ninos.slice(0, -1).join(', ') + ' y ' + ninos.at(-1) : ninos.join('');
 }
 
+export function textoDestino(fila) {
+  if (fila.destino === 'ropero') return 'Al ropero de ' + textoPara(fila);
+  if (fila.destino === 'lugar') return 'Donación a ' + fila.lugar;
+  if (fila.destino === 'grupo') return 'Para ' + fila.lugar;
+  if (fila.destino === 'hogar') return 'Para los niños del hogar';
+  if (fila.destino === 'baja') return 'Ya no sirve' + (fila.motivo ? ': ' + fila.motivo.toLowerCase() : '');
+  return ninosDe(fila).length ? 'Para ' + textoPara(fila) : '';
+}
+
 // texto de la columna DETALLE
 export function textoDetalle(fila) {
   const extra = [fila.nota, fila.observaciones].filter(Boolean).map(t => ' · ' + t).join('');
   if (fila.categoria === 'Merchandising' && fila.movimiento !== 'Ajuste' && !fila.motivo) return detalleMerch(fila) + extra;
   if (fila.movimiento === 'Ajuste') return (fila.motivo || 'Ajuste') + extra;
   if (fila.movimiento === 'Ingreso') {
-    if (fila.donador) return fila.donador + (fila.actividad ? ' · ' + fila.actividad : '') + extra;
-    return (fila.inicial ? 'Registro inicial' : 'Compra del hogar') + extra;
+    const para = ninosDe(fila).length ? ' · para ' + textoPara(fila) : '';
+    if (fila.donador) return fila.donador + (fila.actividad ? ' · ' + fila.actividad : '') + para + extra;
+    return (fila.inicial ? 'Registro inicial' : 'Compra del hogar') + para + extra;
   }
-  if (fila.motivo) return fila.motivo + extra;
-  if (ninosDe(fila).length) return 'Para ' + textoPara(fila) + extra;
+  if (fila.motivo && fila.destino !== 'baja') return fila.motivo + extra;
+  if (textoDestino(fila)) return textoDestino(fila) + extra;
   const base = fila.categoria === 'Salud' ? 'Uso general' : '';
   return base ? base + extra : extra.slice(3);
 }
@@ -343,4 +405,13 @@ export function redondear(n) {
 
 export function fechaActual() {
   return textoFecha(new Date());
+}
+
+// nombre de una persona con mayuscula en cada palabra: "ana maría de la cruz" -> "Ana María de la Cruz"
+// (lo demas queda como se escribio; las mismas reglas estan en _nombre_persona del backend)
+const particulas = ['de', 'del', 'la', 'las', 'los', 'y'];
+export function nombrePersona(nombre) {
+  return String(nombre ?? '').trim().split(/\s+/)
+    .map((p, i) => (i > 0 && particulas.includes(p.toLowerCase()) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1)))
+    .join(' ');
 }

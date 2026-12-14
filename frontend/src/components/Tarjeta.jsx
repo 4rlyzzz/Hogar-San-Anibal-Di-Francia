@@ -1,6 +1,6 @@
 import { IconoSalida, IconoIngreso } from '../assets/iconos.jsx';
 import { verProducto, abrirMovimiento } from '../acciones.js';
-import { colorVencimiento, textoVencimiento, textoPresentacion, disponible, cantidadVencida } from '../logica/comunes.js';
+import { colorVencimiento, textoVencimiento, textoPresentacion, textoTalla, disponible, cantidadVencida } from '../logica/comunes.js';
 import { esMerch, textoMerch, textoTipo, textoPrecio, puedeVence } from '../logica/merch.js';
 
 // misma tarjeta para alimentos y salud
@@ -19,12 +19,14 @@ export function Tarjeta({ item, categoria }) {
   }
   const colorVence = colorVencimiento(item);
   const merch = esMerch(categoria);
-  const etiqueta = merch && !puedeVence(item) ? { color: 'morado', texto: textoTipo(item).split(' · ')[0] } : { color: colorVence, texto: textoVencimiento(item) };
+  // la ropa no vence: en su lugar va la talla
+  let etiqueta = merch && !puedeVence(item) ? { color: 'morado', texto: textoTipo(item).split(' · ')[0] } : { color: colorVence, texto: textoVencimiento(item) };
+  if (item.prenda) etiqueta = item.talla ? { color: 'rosa', texto: textoTalla(item.talla) } : null;
 
   return (
     <div className="tarjeta">
       <div className="tarjeta-top">
-        <div className={`tarjeta-codigo ${merch && !puedeVence(item) ? 'morado' : colorVence}`}>{item.codigo}</div>
+        <div className={`tarjeta-codigo ${item.prenda ? 'rosa' : merch && !puedeVence(item) ? 'morado' : colorVence}`}>{item.codigo}</div>
         <div className="tarjeta-info">
           <span className="tarjeta-nombre">{item.nombre}</span>
           {/* siempre se ve en que viene: 'Bolsa x 1 kg' o 'Suelto, en sacos'; en merchandising, marca, talla... y el precio */}
@@ -32,7 +34,7 @@ export function Tarjeta({ item, categoria }) {
           {merch && <span className="tarjeta-precio">{textoPrecio(item)}</span>}
           <button className="tarjeta-ver" data-accion="ver-producto" onClick={() => verProducto(categoria, item.id)}>Ver detalle ›</button>
         </div>
-        <span className={`etiqueta ${etiqueta.color}`}>{etiqueta.texto}</span>
+        {etiqueta && <span className={`etiqueta ${etiqueta.color}`}>{etiqueta.texto}</span>}
       </div>
 
       <div className={`aviso-minimo ${color}`}>

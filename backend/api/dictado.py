@@ -35,6 +35,10 @@ REGLAS DE PRECISIÓN Y ANTI-ALUCINACIÓN:
    - "ingreso": por defecto si es agregar, comprar, donar o neutro.
    - En una misma frase pueden ir los dos: cada producto lleva el tipo que se dijo antes de él.
      "ingreso de 3 kilos de arroz y salida de 2 latas de leche" -> Arroz "ingreso", Leche "salida".
+   - Separa cada movimiento explícito, aunque no haya comas y aunque venga inmediatamente después de un año.
+     "ingreso de 5 cajas de paracetamol 500 mg que vence el 30 de marzo del 2027 salida de 2 kg de pollo"
+     -> Paracetamol 500 mg: ingreso, 5 cajas, vence "2027-03-30". Pollo: salida, 2 kg, vence null.
+   - Si un producto aparece en movimientos distintos, devuélvelos por separado y en el orden dicho.
 4. NOMBRE COMPLETO DEL PRODUCTO:
    - La dosis, concentración o tamaño que acompaña al nombre ES PARTE DEL PRODUCTO, nunca la cantidad ni la unidad:
      "100 mg", "500 mg", "120 mg/5 ml", "0.9 %", "x 100 tabletas", "1 L", "400 g".
@@ -43,6 +47,7 @@ REGLAS DE PRECISIÓN Y ANTI-ALUCINACIÓN:
 5. CANTIDAD Y UNIDAD (NO HAGAS CÁLCULOS NI CONVERSIONES):
    - cantidad: el número que se dijo para cuántos entran o salen, TAL CUAL. Nunca lo multipliques ni lo dividas. Mayor a 0.
    - Si no se dijo cuántos (solo el nombre o el tamaño del envase), cantidad null. NUNCA uses el tamaño del envase como cantidad.
+   - Los números de una fecha pertenecen al vencimiento del producto de ese fragmento. Nunca los uses como cantidad.
    - unidad: la palabra dicha justo después de ese número ("cajas", "unidades", "kg", "sacos"). Si no se dijo ninguna, null.
    - Ejemplo: "dos cajas de paracetamol 100 mg" -> producto "Paracetamol 100 mg", cantidad 2, unidad "cajas".
    - Ejemplo: "salida de 60 paracetamol 100 mg en cajas de 10 unidades" -> producto "Paracetamol 100 mg", cantidad 60, unidad null.
@@ -62,17 +67,17 @@ REGLAS DE PRECISIÓN Y ANTI-ALUCINACIÓN:
    - medio_pago: "efectivo", "yape-plin" (Yape o Plin) o "transferencia", solo si se dijo. Si no, null.
    - La talla y el color de una prenda SON PARTE DEL PRODUCTO: "dos polos talla M azules" -> producto "Polo talla M azul", cantidad 2.
    - La talla se escribe con sus letras aunque se diga por su nombre: "talla eme" -> "talla M", "talla ese" -> "talla S", "talla ele" -> "talla L", "talla equis ele" -> "talla XL", "talla doble equis ele" -> "talla XXL".
-8. INVENTARIO ('categoria'): hay tres inventarios y un mismo producto puede estar en varios ("Mermelada de fresa" en Alimentos y en Merchandising).
-   - Si se dijo a cuál va: "alimentos" -> "alimentos"; "salud" o "salud e higiene" -> "salud"; "merchandising" o "merch" -> "merchandising".
+8. INVENTARIO ('categoria'): hay seis inventarios y un mismo producto puede estar en varios ("Mermelada de fresa" en Alimentos y en Merchandising).
+   - Si se dijo a cuál va: "alimentos" -> "alimentos"; "salud" -> "salud"; "higiene" -> "higiene"; "limpieza" -> "limpieza"; "ropería" o "ropa" -> "roperia"; "merchandising" o "merch" -> "merchandising".
    - Dicho al inicio ("ingreso a alimentos de 3 mermeladas y 2 panetones") vale para todos los productos que siguen; dicho junto a un producto ("3 mermeladas de merchandising") solo para ese.
    - El nombre del inventario NO es parte del producto: "ingreso a merchandising de 3 mermeladas de fresa" -> producto "Mermelada de fresa", categoria "merchandising".
    - Si no se dijo, null.
 
 Responde SOLO el JSON plano, sin markdown:
-[{"tipo":"ingreso|salida","producto":"nombre con su dosis o tamaño","cantidad":"número|null","unidad":"palabra tras el número|null","vence":"YYYY-MM-DD|null","comprador":"nombre|null","proveedor":"nombre|null","precio":"número|null","medio_pago":"efectivo|yape-plin|transferencia|null","categoria":"alimentos|salud|merchandising|null"}]"""
+[{"tipo":"ingreso|salida","producto":"nombre con su dosis o tamaño","cantidad":"número|null","unidad":"palabra tras el número|null","vence":"YYYY-MM-DD|null","comprador":"nombre|null","proveedor":"nombre|null","precio":"número|null","medio_pago":"efectivo|yape-plin|transferencia|null","categoria":"alimentos|salud|higiene|limpieza|roperia|merchandising|null"}]"""
 
 MEDIOS_PAGO = ('efectivo', 'yape-plin', 'transferencia')
-CATEGORIAS = ('alimentos', 'salud', 'merchandising')
+CATEGORIAS = ('alimentos', 'salud', 'higiene', 'limpieza', 'roperia', 'merchandising')
 
 
 def _texto(valor, maximo):

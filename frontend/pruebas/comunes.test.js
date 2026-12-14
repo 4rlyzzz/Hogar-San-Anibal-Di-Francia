@@ -9,6 +9,13 @@ test('iniciales', () => {
   assert.equal(c.iniciales(''), '?');
 });
 
+test('nombre de persona con mayuscula en cada palabra', () => {
+  assert.equal(c.nombrePersona('arlyz valencia flores'), 'Arlyz Valencia Flores');
+  assert.equal(c.nombrePersona('  ángela   de la Cruz '), 'Ángela de la Cruz');
+  assert.equal(c.nombrePersona('Ana McDonald'), 'Ana McDonald');
+  assert.equal(c.nombrePersona(null), '');
+});
+
 test('formato de nombres de productos', () => {
   assert.equal(c.formatoNombre('leche evaporada gloria 1 l'), 'Leche Evaporada Gloria 1 L');
   assert.equal(c.formatoNombre('harina de trigo 500 GR'), 'Harina de Trigo 500 g');
@@ -99,4 +106,18 @@ test('filtro rapido y buscador', () => {
 test('mismoId compara como texto', () => {
   assert.equal(c.mismoId(5, '5'), true);
   assert.equal(c.mismoId(null, null), false);
+});
+
+test('a dónde fue la ropa', () => {
+  const salida = datos => ({ movimiento: 'Salida', categoria: 'Ropería', para: [], ...datos });
+  assert.equal(c.textoDetalle(salida({ destino: 'lugar', lugar: 'Cáritas' })), 'Donación a Cáritas');
+  assert.equal(c.textoDetalle(salida({ destino: 'grupo', lugar: 'Josefinos' })), 'Para Josefinos');
+  assert.equal(c.textoDetalle(salida({ destino: 'hogar' })), 'Para los niños del hogar');
+  assert.equal(c.textoDetalle(salida({ destino: 'ninos', para: ['Mateo', 'Bruno'] })), 'Para Mateo y Bruno');
+  assert.equal(c.textoDetalle(salida({ destino: 'ropero', para: ['Mateo (Franciscos)'] })), 'Al ropero de Mateo (Franciscos)');
+  assert.equal(c.textoDetalle(salida({ destino: 'lugar', lugar: 'Cáritas', observaciones: 'en sacos' })), 'Donación a Cáritas · en sacos');
+  assert.equal(c.textoDetalle(salida({ destino: 'baja', motivo: 'Rota', observaciones: 'la del cierre' })), 'Ya no sirve: rota · la del cierre');
+  assert.equal(c.textoDetalle(salida({})), '');
+  assert.equal(c.textoDetalle({ movimiento: 'Ingreso', donador: 'Familia Torres', actividad: 'Padrino', para: ['Mateo'] }), 'Familia Torres · Padrino · para Mateo');
+  assert.equal(c.textoDetalle({ movimiento: 'Ingreso', para: ['Mateo'] }), 'Compra del hogar · para Mateo');
 });

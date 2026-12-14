@@ -77,7 +77,7 @@ Crear el primer administrador (pide usuario, nombre y contraseña; solo se hace 
 python manage.py crear_usuario
 ```
 
-Su área queda como *Dirección*; para otra: `python manage.py crear_usuario --area Secretaría`. Los demás usuarios se agregan desde la app, en la pestaña **Usuarios**. Cada cuenta tiene un **área** (Cocina, Secretaría, Repostería...) que se elige al crearla y se puede cambiar después.
+Su área queda como *Dirección*; para otra: `python manage.py crear_usuario --area Secretaría`. Los demás usuarios se agregan desde la app, en la pestaña **Usuarios**. Cada cuenta tiene un **área** (Cocina, Secretaría, Voluntario...) que se elige al crearla y se puede cambiar después.
 
 > **Datos de prueba (opcional):** si tu base no tiene productos y quieres probar con algo realista, ejecuta `python manage.py datos_prueba --clave <contraseña>`. Crea productos, donadores, proveedores, compradores, un equipo de usuarios de prueba (todos con esa contraseña) y movimientos de las últimas 8 semanas.
 
@@ -164,7 +164,7 @@ npm install
 
 Revisa también si `backend/.env.example` o `frontend/.env.example` tienen variables nuevas y agrégalas a tu `.env` (así apareció `SECRET_KEY`).
 
-Si el cambio agregó bases nuevas en CouchDB (así llegaron `casa_proveedores` y `casa_compradores` con Merchandising), prepáralas una vez. En **backend**, con `COUCHDB_ADMIN_USER` y `COUCHDB_ADMIN_PASSWORD` en tu `.env`:
+Si el cambio agregó bases nuevas en CouchDB (así llegaron `casa_proveedores` y `casa_compradores` con Merchandising, y `casa_residentes` con las tallas de Ropería), prepáralas una vez. En **backend**, con `COUCHDB_ADMIN_USER` y `COUCHDB_ADMIN_PASSWORD` en tu `.env`:
 
 ```powershell
 python manage.py setup_couch
@@ -191,15 +191,21 @@ Ejecuta, en orden: la revisión de Django, las pruebas del backend (login, sesio
 
 ## 8. Merchandising, proveedores y compradores
 
-Además de Alimentos y Salud e higiene, la sección **Merchandising** lleva lo que el hogar vende:
+Además de los inventarios del hogar, la sección **Merchandising** lleva lo que el hogar vende:
 
-- **Panetón**: marca, presentación, precio y descuento por cantidad (por ejemplo, desde 6 unidades). Sus ingresos piden fecha de vencimiento y costo unitario.
+- **Panetón**: marca (opcional), presentación, precio y descuento por cantidad (por ejemplo, desde 6 unidades). Sus ingresos piden el costo unitario; la fecha de vencimiento es opcional.
 - **Hecho en el hogar**: lo elaboran los chicos. *General* (rosarios, tazas, llaveros…) o *Alimentos* (con presentación y si es perecible). No tiene proveedor: el ingreso anota el taller y, si se quiere, el costo de materiales.
 - **Promocionales**: lo que se manda a hacer con un proveedor. *General* o *Prendas*: cada talla y color es un producto distinto.
 
-En Merchandising la salida es una **venta**: el precio se autocompleta (con el descuento si llega a la cantidad mínima) y se puede cambiar. Además se anota el comprador, el medio de pago y el comprobante. Proveedores y compradores tienen sus pestañas, como Donadores. Todo queda en el Historial, se filtra y se descarga en Excel.
+En Merchandising la salida es una **venta**: el precio se autocompleta (con el descuento si llega a la cantidad mínima) y se puede cambiar. Se elige si lleva **IGV** (le suma el 18% al total) y se anota el comprador, el medio de pago y el comprobante. Proveedores y compradores tienen sus pestañas, como Donadores. Todo queda en el Historial, se filtra y se descarga en Excel.
 
 Los productos nuevos de Merchandising se crean igual que los demás: **+ → Registrar ingreso → Crear producto nuevo → Merchandising**. El precio se cambia después desde el detalle del producto (**Editar precio y datos**).
+
+### Subcategorías, Tallas y registros a medias
+
+- **Alimentos** (Secos, Desayunos y cereales, Lácteos y huevos, Conservas, Condimentos y Frescos), **Higiene** (Mayor frecuencia, Higiene corporal y Cuidado de la piel) y **Salud** (Medicamentos y Farmacia) tienen subcategorías, como en el folleto de necesidades del hogar. Al crear un producto se elige la suya; los productos de antes aparecen en **Sin subcategoría** y se les pone desde su detalle (**Editar stock mínimo y subcategoría**). Se filtran con las pestañas de cada inventario y en el Historial.
+- **Ropería > Tallas** guarda la talla de polo, pantalón y calzado de cada uno, y si quiere, el tipo de pantalón (buzo, overol…) y de calzado (botines de caña alta…). También cuántas prendas tiene: sube sola cuando se le entrega ropa y se puede corregir a mano. **¿Qué falta?** pide lo que le falta a cada uno para llegar al **mínimo por niño** (lo cambia un administrador ahí mismo). Lo que no es polo, pantalón ni calzado (frazadas, toallas, medias…) se registra con **Otro**: se escribe qué es y, si hace falta, su talla o tamaño.
+- Un registro que queda a medias (la lista y la ventana abierta, con lo escrito) se guarda en ese navegador para esa cuenta: al volver a entrar sigue donde se dejó, en la pestaña donde se empezó. Se borra al confirmar o descartar la lista.
 
 ## 9. Detener o iniciar CouchDB
 

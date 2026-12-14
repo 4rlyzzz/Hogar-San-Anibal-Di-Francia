@@ -13,8 +13,11 @@ $DbPorTipo = @{
     movimiento = "casa_movimientos"
     proveedor  = "casa_proveedores"
     comprador  = "casa_compradores"
+    residente  = "casa_residentes"
+    # cuantas prendas debe tener cada nino (Roperia): un solo documento, en la base de residentes
+    minimos    = "casa_residentes"
 }
-$Bases = @("casa_usuarios", "casa_inventario", "casa_donadores", "casa_movimientos", "casa_proveedores", "casa_compradores")
+$Bases = @("casa_usuarios", "casa_inventario", "casa_donadores", "casa_movimientos", "casa_proveedores", "casa_compradores", "casa_residentes")
 
 Write-Host ""
 Write-Host "===================================="

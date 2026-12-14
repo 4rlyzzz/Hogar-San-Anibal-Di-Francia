@@ -1,10 +1,10 @@
 // la ventana abierta segun estado.modal.tipo
-import { estado } from '../estado.js';
-import { calcularAlertas } from '../logica/alertas.js';
-import { ModalMovimiento, ModalProducto, ModalAjuste, ModalUnir, ModalBaja, ModalElegir, ModalDonador, ModalUsuario, ModalClave, ModalMiUsuario, ModalArea, ModalEditarMinimo } from './Modales.jsx';
+import { ModalMovimiento, ModalProducto, ModalAjuste, ModalUnir, ModalBaja, ModalElegir, ModalDonador, ModalUsuario, ModalClave, ModalMiUsuario, ModalArea, ModalEditarMinimo, ModalResidente } from './Modales.jsx';
 import { ModalLoteManual, ModalLoteCodigo, ModalLoteVoz, ModalLoteLista, ModalLoteItem } from './Lote.jsx';
-import { PanelProducto, PanelMovimiento, PanelDonador, PanelPersona, PanelActividad, PanelAlertas } from './Paneles.jsx';
+import { PanelProducto, PanelMovimiento, PanelDonador, PanelPersona, PanelActividad } from './Paneles.jsx';
+import { MenuMas } from './MenuMas.jsx';
 import { ModalEditarMerch, ModalPersona } from './Merch.jsx';
+import { ModalPedidoRoperia, ModalTallaRoperia, ModalMinimosRoperia } from './Roperia.jsx';
 
 const ventanas = {
   movimiento: ModalMovimiento,
@@ -21,6 +21,10 @@ const ventanas = {
   persona: ModalPersona,
   'editar-merch': ModalEditarMerch,
   'editar-minimo': ModalEditarMinimo,
+  residente: ModalResidente,
+  'pedido-roperia': ModalPedidoRoperia,
+  'talla-roperia': ModalTallaRoperia,
+  'minimos-roperia': ModalMinimosRoperia,
   'lote-manual': ModalLoteManual,
   'lote-codigo': ModalLoteCodigo,
   'lote-voz': ModalLoteVoz,
@@ -31,7 +35,7 @@ const ventanas = {
   'panel-donador': PanelDonador,
   'panel-persona': PanelPersona,
   'panel-actividad': PanelActividad,
-  alertas: () => <PanelAlertas alertas={calcularAlertas(estado)} />,
+  mas: MenuMas,
 };
 
 export function Ventana({ modal }) {

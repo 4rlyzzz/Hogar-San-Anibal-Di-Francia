@@ -7,7 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.jsx';
 import { estado } from './estado.js';
-import { iniciar, cerrarModal, cerrarFiltros, cambiar, mostrarToast } from './acciones.js';
+import { iniciar, cerrarModal, cerrarFiltros, mostrarToast } from './acciones.js';
 import { activarDeslizar } from './components/Deslizar.js';
 
 iniciar();
@@ -21,13 +21,12 @@ quitarPantallaCarga();
 // celular: deslizar hacia abajo cierra el panel
 activarDeslizar(hoja => (hoja.classList.contains('panel-filtros') ? cerrarFiltros() : cerrarModal()));
 
-// Escape vuelve a la ventana anterior (o la cierra), y cierra los filtros y el menu del usuario
+// Escape vuelve a la ventana anterior (o la cierra), y cierra los filtros
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (estado.modal?.volver) estado.modal.volver();
   else if (estado.modal) cerrarModal();
   if (estado.filtrosAbiertos) cerrarFiltros();
-  if (estado.menuUsuario) cambiar(x => (x.menuUsuario = false));
 });
 
 // fecha vacia: el "dd/mm/aaaa" lo dibuja el navegador como si ya estuviera escrito.
@@ -44,7 +43,11 @@ document.addEventListener('change', marcarFechas, true);
 // (cambia el alto visible), el campo se lleva al centro de lo que se ve.
 // En Android ademas la pagina se achica con el teclado (interactive-widget en index.html)
 // (el buscador de arriba no: ya esta a la vista y moverlo desordena la pagina)
-const esCampoDeTexto = el => el?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea') && !el.closest('.topbar');
+// Las fechas tampoco: no abren teclado, y mover la pagina cierra el calendario que el navegador
+// acaba de abrir (en Chrome, al tocar el iconito del calendario se abria y se cerraba solo)
+const SIN_TECLADO = ['checkbox', 'radio', 'file', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'range']
+  .map(tipo => `:not([type="${tipo}"])`).join('');
+const esCampoDeTexto = el => el?.matches?.(`input${SIN_TECLADO}, textarea`) && !el.closest('.topbar');
 const mostrarCampo = () => {
   const campo = document.activeElement;
   if (esCampoDeTexto(campo) && window.matchMedia('(max-width: 767px)').matches) {

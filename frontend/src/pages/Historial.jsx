@@ -3,8 +3,9 @@ import { useEstado } from '../estado.js';
 import { IconoDescargar } from '../assets/iconos.jsx';
 import { verMovimiento, descargarExcelHistorial, cambiarFiltro } from '../acciones.js';
 import { nombreCategoria, nombresCategoria, colorCategoria, textoCambio, textoStock, textoDetalle, mediosPago } from '../logica/comunes.js';
-import { filtrarHistorial, opcionesDe, chipsHistorial, subcategoriasDe } from '../logica/historial.js';
+import { filtrarHistorial, opcionesDe, chipsHistorial, subcategoriasDe, subcategoriaDeFila, subcategoriasHistorial } from '../logica/historial.js';
 import { tiposMerch, ordenTipos, tipoDeMovimiento } from '../logica/merch.js';
+import { opcionesPorCasa } from '../logica/roperia.js';
 import { Encabezado, clasesMovimiento, usePaginacion, Paginacion } from '../components/Comunes.jsx';
 import { tamanosTabla } from '../logica/paginas.js';
 import { BotonFiltros, PanelFiltros, CampoSelect, CampoFecha, Chips, opcionesCon } from '../components/Filtros.jsx';
@@ -43,12 +44,13 @@ export function Historial() {
     if (f.categoria !== 'Todos' && x.categoria !== f.categoria) return false;
     if (f.tipoMerch === 'Todos' && f.subcategoria === 'Todos') return true;
     const t = tipoDeMovimiento(x, estado.merch);
-    return (f.tipoMerch === 'Todos' || t.tipoMerch === f.tipoMerch) && (f.subcategoria === 'Todos' || t.subcategoria === f.subcategoria);
+    return (f.tipoMerch === 'Todos' || t.tipoMerch === f.tipoMerch) && (f.subcategoria === 'Todos' || subcategoriaDeFila(x, estado) === f.subcategoria);
   });
   const subcategorias = subcategoriasDe(f.tipoMerch);
+  const subcategoriasCategoria = subcategoriasHistorial(f.categoria);
   const chips = chipsHistorial(f);
-  // "para quien" solo en Salud
-  const ninos = ['Alimentos', 'Merchandising'].includes(f.categoria) ? [] : opcionesDe(estado.historial, 'para');
+  // "para quien" solo en Salud y Ropería
+  const ninos = ['Todos', 'Salud', 'Ropería'].includes(f.categoria) ? opcionesDe(estado.historial, 'para') : [];
   const conMerch = f.categoria === 'Merchandising' || (f.categoria === 'Todos' && estado.historial.some(x => x.categoria === 'Merchandising'));
   const sinMerch = f.categoria !== 'Todos' && f.categoria !== 'Merchandising';
   const abierto = estado.filtrosAbiertos === 'historialFiltros';
@@ -113,19 +115,22 @@ export function Historial() {
                 )}
               </>
             )}
+            {subcategoriasCategoria.length > 0 && (
+              <CampoSelect grupo="historialFiltros" campo="subcategoria" titulo="Subcategoría" opciones={opcionesCon('Todas', subcategoriasCategoria)} actual={f.subcategoria} />
+            )}
             <CampoSelect grupo="historialFiltros" campo="responsable" titulo="Responsable" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'responsable'))} actual={f.responsable} />
-            <CampoSelect grupo="historialFiltros" campo="producto" titulo="Producto" opciones={opcionesCon('Todos', opcionesDe(paraProductos, 'insumo'))} actual={f.producto} />
-            {ninos.length > 0 && <CampoSelect grupo="historialFiltros" campo="para" titulo="Para (niño/a)" opciones={opcionesCon('Todos', ninos)} actual={f.para} />}
+            <CampoSelect grupo="historialFiltros" campo="producto" titulo="Producto" opciones={opcionesCon('Todos', opcionesDe(paraProductos, 'insumo'))} actual={f.producto} buscar="Buscar producto" />
+            {ninos.length > 0 && <CampoSelect grupo="historialFiltros" campo="para" titulo="Para (niño/a)" opciones={opcionesCon('Todos', estado.residentes.length || ninos.some(n => / \(.+\)$/.test(n)) ? opcionesPorCasa(ninos, estado.residentes) : ninos)} actual={f.para} buscar="Buscar niño" />}
             {f.categoria !== 'Merchandising' && (
               <>
-                <CampoSelect grupo="historialFiltros" campo="donador" titulo="Donador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'donador'))} actual={f.donador} />
-                <CampoSelect grupo="historialFiltros" campo="actividad" titulo="Actividad de donación" opciones={opcionesCon('Todas', opcionesDe(estado.historial, 'actividad'))} actual={f.actividad} />
+                <CampoSelect grupo="historialFiltros" campo="donador" titulo="Donador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'donador'))} actual={f.donador} buscar="Buscar donador" />
+                <CampoSelect grupo="historialFiltros" campo="actividad" titulo="Actividad de donación" opciones={opcionesCon('Todas', opcionesDe(estado.historial, 'actividad'))} actual={f.actividad} buscar="Buscar actividad" />
               </>
             )}
             {conMerch && !sinMerch && (
               <>
-                <CampoSelect grupo="historialFiltros" campo="proveedor" titulo="Proveedor" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'proveedor'))} actual={f.proveedor} />
-                <CampoSelect grupo="historialFiltros" campo="comprador" titulo="Comprador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'comprador'))} actual={f.comprador} />
+                <CampoSelect grupo="historialFiltros" campo="proveedor" titulo="Proveedor" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'proveedor'))} actual={f.proveedor} buscar="Buscar proveedor" />
+                <CampoSelect grupo="historialFiltros" campo="comprador" titulo="Comprador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'comprador'))} actual={f.comprador} buscar="Buscar comprador" />
                 <CampoSelect grupo="historialFiltros" campo="medioPago" titulo="Medio de pago" opciones={opcionesCon('Todos', mediosPago)} actual={f.medioPago} />
               </>
             )}

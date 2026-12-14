@@ -19,6 +19,7 @@ COMPROBANTES = ('boleta', 'factura')
 MEDIOS_PAGO = ('efectivo', 'yape-plin', 'transferencia')
 
 DINERO_MAXIMO = 100000
+IGV = 0.18
 LARGO_NOMBRE = 60
 
 
@@ -93,7 +94,7 @@ def nombre_completo(doc):
     base = doc['nombreBase'].lower()
     tipo, sub = doc['tipoMerch'], doc.get('subcategoria')
     if tipo == 'paneton':
-        if doc['marca'].lower() not in base:
+        if doc.get('marca') and doc['marca'].lower() not in base:
             partes.append(doc['marca'])
     elif tipo == 'hogar' and doc.get('variante'):
         partes.append(doc['variante'])
@@ -135,7 +136,7 @@ def producto_desde(datos):
     }
     if tipo == 'paneton':
         doc['unidad'] = 'unidades'
-        doc['marca'] = _obligatorio(datos, 'marca', 40, 'la marca')
+        doc['marca'] = _texto(datos.get('marca'), 40)
         doc['presentacion'] = _obligatorio(datos, 'presentacion', 40, 'la presentación')
         doc['descuentoDesde'] = _entero(datos.get('descuentoDesde'), 'la cantidad mínima para descuento', minimo=2)
         doc['precioDescuento'] = dinero(datos.get('precioDescuento'), 'el precio con descuento', obligatorio=False)
@@ -190,11 +191,8 @@ def clave_nombre(nombre):
 
 def vence_ingreso(producto, vence):
     tipo = producto.get('tipoMerch')
-    pide = tipo == 'paneton' or (tipo == 'hogar' and producto.get('subcategoria') == 'alimentos' and producto.get('perecible'))
-    puede = pide or (tipo == 'hogar' and producto.get('subcategoria') == 'alimentos')
-    if pide and not vence:
-        raise DatoInvalido('Falta la fecha de vencimiento')
-    return vence if puede else None
+    puede = tipo == 'paneton' or (tipo == 'hogar' and producto.get('subcategoria') == 'alimentos')
+    return (vence or None) if puede else None
 
 
 def _comprobante(datos):
@@ -219,7 +217,7 @@ def extra_ingreso(producto, datos, cantidad):
         extra['proveedor'] = _persona(datos, 'proveedor')
         if tipo == 'promocional' and not extra['proveedor']:
             raise DatoInvalido('Falta el proveedor')
-        extra['costoUnitario'] = dinero(datos.get('costo_unitario'), 'el costo unitario')
+        extra['costoUnitario'] = dinero(datos.get('costo_unitario'), 'el costo de compra')
         extra['costoTotal'] = round(extra['costoUnitario'] * cantidad, 2)
         extra.update(_comprobante(datos))
     if tipo == 'hogar':
@@ -248,10 +246,16 @@ def extra_salida(producto, datos, cantidad):
     medio = datos.get('medio_pago') or ''
     if medio and medio not in MEDIOS_PAGO:
         raise DatoInvalido('Elige el medio de pago de la lista')
+    igv = datos.get('igv') is True
+    subtotal = round(precio * cantidad, 2)
+    monto_igv = round(subtotal * IGV, 2) if igv else 0
     return {
         'comprador': _persona(datos, 'comprador'),
         'precioUnitario': precio,
-        'total': round(precio * cantidad, 2),
+        'igv': igv,
+        'subtotal': subtotal,
+        'montoIgv': monto_igv,
+        'total': round(subtotal + monto_igv, 2),
         'medioPago': medio,
         **_comprobante(datos),
     }

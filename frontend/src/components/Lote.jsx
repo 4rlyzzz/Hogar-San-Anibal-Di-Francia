@@ -3,22 +3,23 @@ import { procesarTextoConIA } from '../servicios/dictadoIA.js';
 import { useEffect, useRef, useState } from 'react';
 import { estado } from '../estado.js';
 import { usuario } from '../data/datos.js';
-import { largos, decimalesDe } from '../validacion.js';
+import { largos, decimalesDe, reglas } from '../validacion.js';
 import { IconoCodigo, IconoMicrofono, IconoEditar, IconoBorrar, IconoIngreso, IconoSalida, IconoBuscar } from '../assets/iconos.jsx';
 import {
   abrirBusqueda, abrirCodigo, abrirVozLote, tipoElegido, abrirLista, agregarManual, agregarCodigo, agregarDictado, abrirItem, quitarItem, guardarItem, revisarLote, confirmarLote,
   descartarLote, problemasItem, productoDeItem, nombreItem, donadorDeItem, todosLosProductos, claveProducto, productoPorClave,
-  opcionesActividad, opcionesNinos, abrirProducto, intentar, cantidadDicha, baseDe, categorias, personaDeItem, extraDictado,
-  tipoDeItem, esIngresoItem, ingresosDe, salidasDe, listaMezclada, textoParaIA, personaDictada,
+  opcionesActividad, abrirProducto, intentar, baseDe, categorias, personaDeItem, prepararDictado,
+  tipoDeItem, esIngresoItem, ingresosDe, salidasDe, listaMezclada,
+  llevaPara, opcionesPara, opcionesGrupo, opcionesLugar, llevaVence, vaAlRopero, disponibleEnLista,
 } from '../acciones.js';
-import { nombreCategoria, colorCategoria, textoPara, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
+import { nombreCategoria, colorCategoria, textoDestino, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
 import { CATEGORIA as MERCH, esMerch, textoMerch, textoTipo, soles, nombreMedio, totalVenta, llevaProveedor } from '../logica/merch.js';
 import { CamposIngresoMerch, CamposSalidaMerch, CampoVenceMerch, textoFilaMerch } from './Merch.jsx';
 import { fechaVence } from '../logica/lotes.js';
-import { interpretarMezclado, tipoDictado, productoDeNombre, cantidadDeLaIA, desempatarConLocal, mismoProducto, compartirVentaIA, categoriaDeIA, enInventario } from '../logica/dictado.js';
+import { tipoDictado, avisoPresentacionDictada } from '../logica/dictado.js';
 import { reconocedorNavegador, crearLector } from '../servicios/captura.js';
 import {
-  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones,
+  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, EnArea, CampoVencimiento, CampoDonador, CampoPara, CampoDestino, CampoParaNino, AyudaCantidad, excede, CampoObservaciones,
 } from './Formulario.jsx';
 
 
@@ -37,12 +38,15 @@ function CabeceraLote({ titulo, subtitulo, onVolver, tipo }) {
 }
 
 // 'Lata x 400 g' o 'Suelto, en kg': para no confundir tamaños del mismo producto
-const presentacion = item => (item.tipoMerch ? textoMerch(item) || textoTipo(item) : textoPresentacion(item) || `Suelto, en ${item.unidad}`);
+const presentacion = item => {
+  if (item.tipoMerch) return textoMerch(item) || textoTipo(item);
+  return textoPresentacion(item) || `Suelto, en ${item.unidad}`;
+};
 
 // ---------- pestañas por inventario ----------
 // la lista de productos mezclaba alimentos, salud y merch: se separa por pestañas
 // encontrados: lo que coincide con lo escrito (el numero de cada pestaña es de eso)
-const nombresPestana = { Todos: 'Todos', Alimentos: 'Alimentos', Salud: 'Salud', [MERCH]: 'Merch' };
+const nombresPestana = { Todos: 'Todos', Alimentos: 'Alimentos', Salud: 'Salud', Higiene: 'Higiene', Limpieza: 'Limpieza', 'Ropería': 'Ropería', [MERCH]: 'Merch' };
 
 function PestanasCategoria({ valor, onCambiar, encontrados }) {
   return (
@@ -64,8 +68,9 @@ const enCategoria = (lista, categoria) => (categoria === 'Todos' ? lista : lista
 // ---------- 1a. buscar el producto ----------
 export function ModalLoteManual() {
   const [busqueda, setBusqueda] = useState('');
-  // desde la pagina de un inventario se empieza en esa pestaña
-  const [categoria, setCategoria] = useState(() => (categorias.includes(estado.seccion) ? estado.seccion : 'Todos'));
+  // desde la pagina de un inventario solo se busca ahi (sin pestañas), hasta tocar "Buscar en todas las áreas"
+  const [areaFija, setAreaFija] = useState(() => categorias.includes(estado.seccion));
+  const [categoria, setCategoria] = useState(() => (areaFija ? estado.seccion : 'Todos'));
   const encontrados = todosLosProductos().filter(({ item }) => !busqueda.trim() || coincideNombre(busqueda, item.nombre));
   const productos = enCategoria(encontrados, categoria);
   const esSalida = estado.lote.tipo === 'Salida';
@@ -73,23 +78,26 @@ export function ModalLoteManual() {
   return (
     <Fondo>
       <div className="modal" id="lote-manual">
-        <CabeceraLote subtitulo="Elige el producto" />
+        <CabeceraLote subtitulo={areaFija ? <EnArea categoria={categoria}>Elige el producto</EnArea> : 'Elige el producto'} />
         <div className="modal-cuerpo">
           <div className="lote-buscar-fila">
             <div className="buscador lote-buscador">
               <IconoBuscar />
               <input id="lote-buscar" type="search" maxLength={largos.busqueda} autoComplete="off" autoFocus placeholder="Buscar producto" value={busqueda} onChange={e => setBusqueda(e.target.value)} />
             </div>
-            <button type="button" className="btn btn-blanco lote-camara" data-accion="escanear" title="Escanear el código de barras con la cámara" onClick={abrirCodigo}>
-              <IconoCodigo /> <span className="lote-boton-texto">Escanear</span>
-            </button>
+            {/* la ropa no trae codigo de barras */}
+            {categoria !== 'Ropería' && (
+              <button type="button" className="btn btn-blanco lote-camara" data-accion="escanear" title="Escanear el código de barras con la cámara" onClick={abrirCodigo}>
+                <IconoCodigo /> <span className="lote-boton-texto">Escanear</span>
+              </button>
+            )}
             <button type="button" className="btn btn-blanco lote-camara" data-accion="dictar" title="Decir los productos con el micrófono" onClick={abrirVozLote}>
               <IconoMicrofono /> <span className="lote-boton-texto">Hablar</span>
             </button>
           </div>
-          <PestanasCategoria valor={categoria} onCambiar={setCategoria} encontrados={encontrados} />
+          {!areaFija && <PestanasCategoria valor={categoria} onCambiar={setCategoria} encontrados={encontrados} />}
           <div className="lote-productos">
-            {productos.length === 0 && <p className="lote-vacio">{encontrados.length ? `No hay en ${nombresPestana[categoria]}: mira en las otras pestañas.` : 'No hay productos con ese nombre.'}</p>}
+            {productos.length === 0 && <p className="lote-vacio">{encontrados.length ? `No hay en ${nombresPestana[categoria]}: ${areaFija ? 'busca en todas las áreas' : 'mira en las otras pestañas'}.` : 'No hay productos con ese nombre.'}</p>}
             {productos.map(({ item, categoria }) => {
               const sinStock = esSalida && disponible(item) <= 0;
               return (
@@ -97,7 +105,7 @@ export function ModalLoteManual() {
                   <span className={`tarjeta-codigo ${colorCategoria(categoria)}`}>{item.codigo}</span>
                   <span>
                     <b>{item.nombre}</b>
-                    <small>{presentacion(item)} · {nombreCategoria(categoria)} · {sinStock ? 'sin stock para usar' : `${item.cantidad} ${item.unidad} en stock`}</small>
+                    <small>{presentacion(item)} · {areaFija ? '' : `${nombreCategoria(categoria)} · `}{sinStock ? 'sin stock para usar' : `${item.cantidad} ${item.unidad} en stock`}</small>
                   </span>
                   <span className="opcion-flecha">›</span>
                 </button>
@@ -105,9 +113,15 @@ export function ModalLoteManual() {
             })}
           </div>
           {!esSalida && (
-            <button type="button" className="btn-anadir" data-accion="crear-producto" onClick={() => abrirProducto(categoria !== 'Todos' ? categoria : categorias.includes(estado.seccion) ? estado.seccion : 'Alimentos', { nombre: busqueda.trim().slice(0, largos.nombreProducto) })}>
+            <button type="button" className="btn-anadir" data-accion="crear-producto" onClick={() => abrirProducto(categoria !== 'Todos' ? categoria : 'Alimentos', { nombre: busqueda.trim().slice(0, largos.nombreProducto), areaFija: categoria !== 'Todos' })}>
               + ¿No está? Crear producto nuevo
             </button>
+          )}
+          {areaFija && (
+            <button type="button" className="link lote-todas" data-accion="todas-las-areas" onClick={() => {
+              setAreaFija(false);
+              setCategoria('Todos');
+            }}>Buscar en todas las áreas</button>
           )}
         </div>
       </div>
@@ -351,7 +365,7 @@ export function ModalLoteCodigo() {
               ))}
             </ul>
           )}
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <div className="modal-footer">
           <button type="button" className="btn btn-verde" data-accion="ver-lista" disabled={total === 0} onClick={abrirLista}>
@@ -365,7 +379,7 @@ export function ModalLoteCodigo() {
 
 // ---------- 1c. voz (se abre con el microfono junto al "+") ----------
 // cuanto esperar (ms) despues de la ultima tecla para actualizar "Entendí"
-// al escribir no se consulta a la IA (cada consulta cuesta): eso pasa al soltar el microfono o al agregar
+// al escribir se usa la interpretación local. El micrófono también puede sugerir productos con IA.
 const ESPERA_AL_ESCRIBIR = 300;
 
 // una linea de "Entendí": arriba cuanto y que; abajo, en pequeño, lo que hay que saber
@@ -377,24 +391,31 @@ function LineaEntendida({ r, conTipo = false }) {
   if (!item && r.dudas.length) nombre = r.dudas.map(d => d.item.nombre).join(' o ');
 
   const avisos = [];
-  if (!item && r.dudas.length) avisos.push('¿cuál de ellos?');
+  if (!item && r.dudas.length === 1) avisos.push('confirma el producto sugerido');
+  else if (!item && r.dudas.length) avisos.push('¿cuál de ellos?');
   else if (!item) avisos.push('no está en los productos');
-  if (r.presentacion) avisos.push(`no está registrada ${r.presentacion.texto.startsWith('de ') ? '' : 'en '}${r.presentacion.texto}`);
+  if (r.presentacion) avisos.push(avisoPresentacionDictada(r.presentacion));
+  if (r.fechaDudosa) avisos.push('Revisa la fecha de vencimiento');
   if (item && r.cantidad == null) avisos.push('falta la cantidad');
   const datos = [];
   if (r.vence) datos.push(`vence ${fechaVence(r.vence)}`);
   else if (r.sinVence) datos.push('sin fecha de vencimiento');
-  if (r.donador || r.donadorDicho) datos.push(`donó ${r.donador?.nombre ?? r.donadorDicho}`);
-  if (r.actividad) datos.push(r.actividad);
   // comprador, proveedor y medio de pago solo son de merchandising: comprador y pago en una salida,
   // proveedor en un ingreso (y no en lo hecho en el hogar)
   const deVenta = !item || item.tipoMerch;
   const esSalida = r.tipo ? r.tipo === 'Salida' : true;
   const esIngreso = r.tipo ? r.tipo === 'Ingreso' : true;
+  if ((!item || !deVenta) && esIngreso) {
+    if (r.donador || r.donadorDicho) datos.push(`donó ${r.donador?.nombre ?? r.donadorDicho}`);
+    if (r.actividad) datos.push(r.actividad);
+  }
   if (deVenta && esSalida && (r.comprador || r.compradorDicho)) datos.push(`compra ${r.comprador?.nombre ?? r.compradorDicho}`);
   if (deVenta && esIngreso && (!item || llevaProveedor(item)) && (r.proveedor || r.proveedorDicho)) datos.push(`proveedor ${r.proveedor?.nombre ?? r.proveedorDicho}`);
   if (r.precio != null) datos.push(`${soles(r.precio)} c/u`);
   if (deVenta && esSalida && r.medioPago) datos.push(nombreMedio(r.medioPago));
+  // Salud y Ropería: para quien es o a donde va (como queda en la lista)
+  const destino = r.tipo === 'Ingreso' && r.para?.length ? `va al ropero de ${r.para[0]}` : textoDestino(r);
+  if (destino) datos.push(destino.charAt(0).toLowerCase() + destino.slice(1));
 
   return (
     <li className={avisos.length ? 'con-duda' : ''}>
@@ -428,7 +449,8 @@ export function ModalLoteVoz() {
   const [texto, setTexto] = useState('');
   const [grabando, setGrabando] = useState(false);
   const [cargandoIA, setCargandoIA] = useState(false);
-  const [itemsEntendidos, setItemsEntendidos] = useState([]);
+  const [vista, setVista] = useState(null);
+  const textoActual = useRef('');
   const [aviso, setAviso] = useState('');
   const reconocedor = useRef(null);
   // cada consulta lleva un numero: si llega una respuesta vieja (se siguio escribiendo), no pisa a la nueva
@@ -436,90 +458,31 @@ export function ModalLoteVoz() {
   // el temporizador de "dejo de escribir"
   const espera = useRef(null);
 
-  // lo escrito a mano se entiende con el reconocimiento local, sin gastar en la IA
-  // (al agregar a la lista, agregarDictado si consulta a la IA una vez)
-  const vistaLocal = (textoCompleto) => {
-    // una respuesta de la IA que venga en camino ya no corresponde a lo escrito
-    ++consulta.current;
-    setCargandoIA(false);
-    setAviso('');
-    const dichoTipo = tipoDictado(textoCompleto);
-    // igual que procesarConOmni: con el tipo se sabe si "a María López" compra o vende
-    const tipoVoz = dichoTipo.tipo ?? tipoElegido();
-    if (!dichoTipo.resto.trim()) return setItemsEntendidos([]);
-    // cada producto con su tipo ("ingreso de arroz y salida de leche")
-    const local = interpretarMezclado(textoCompleto, todosLosProductos(), extraDictado, tipoVoz);
-    setItemsEntendidos(local.map(r => ({ ...r, cantidad: cantidadDicha(r.cantidad) })));
-  };
-
-  // Procesa con la IA y obtiene la lista visual para el bloque "ENTENDÍ"
-  const procesarConOmni = async (textoCompleto) => {
+  async function procesarVoz(textoCompleto) {
     const numero = ++consulta.current;
-    // "ingreso" o "salida" no son productos
-    const dichoTipo = tipoDictado(textoCompleto);
-    // con el tipo, "a María López" es quien compra (venta) o a quien se le compro (ingreso)
-    const tipoVoz = dichoTipo.tipo ?? tipoElegido();
-    if (!dichoTipo.resto.trim()) return setItemsEntendidos([]);
+    const limpio = reglas.dictado(textoCompleto);
+    if (!limpio.ok) {
+      setVista({ texto: textoCompleto, filas: [] });
+      return;
+    }
     setCargandoIA(true);
-    setAviso('');
-
     try {
-      // 1. Petición a la IA (por Django)
-      // con ingreso y salida dichos va todo el texto: la IA dice de que tipo es cada producto
-      const json = await procesarTextoConIA(textoParaIA(textoCompleto));
-      if (numero !== consulta.current) return;
-
-      // 2. Mapeo para previsualización gráfica en UI
-      // lo que no trae producto se descarta; una cantidad invalida (0, negativa, texto) queda como "falta la cantidad"
-      // el nombre que entendio la IA se busca entre los registrados (con su dosis: 100 mg no es 50 mg)
-      const productos = todosLosProductos();
-      // el dictado local sirve para revisar la cantidad ("5 sacos de 50 kg" no son 50 sacos)
-      const local = interpretarMezclado(textoCompleto, productos, extraDictado, tipoVoz);
-      const mapeados = compartirVentaIA(Array.isArray(json) ? json.filter(i => i && typeof i === 'object') : [])
-        .filter(i => i && typeof i.producto === 'string' && i.producto.trim())
-        .map(i => {
-          // si empatan varios, vale el que entendio el local por el tamaño dicho ("cajas de 20 unidades")
-          // con el inventario dicho ("a merchandising"), solo entre sus productos
-          const { producto, dudas } = desempatarConLocal(productoDeNombre(i.producto, enInventario(productos, categoriaDeIA(i, local))), local);
-          const suyo = producto && local.find(x => mismoProducto(x.producto, producto));
-          return {
-            // con los dos dichos, el tipo sale del orden de lo dicho (el local); la IA a veces se equivoca
-            tipo: dichoTipo.ambos ? (suyo?.tipo ?? { salida: 'Salida', ingreso: 'Ingreso' }[i.tipo] ?? null) : tipoVoz,
-            vence: i.vence || suyo?.vence || null,
-            donador: suyo?.donador ?? null,
-            donadorDicho: suyo?.donadorDicho || '',
-            actividad: suyo?.actividad || null,
-            sinVence: !i.vence && Boolean(suyo?.sinVence),
-            cantidad: cantidadDicha(cantidadDeLaIA(i.cantidad, i.unidad, producto?.item, suyo || null)),
-            unidadDicha: typeof i.unidad === 'string' ? i.unidad : '',
-            nombreDicho: i.producto.trim().slice(0, largos.nombreProducto),
-            producto,
-            dudas,
-            presentacion: suyo?.presentacion ?? null,
-            // igual que en la lista (personaDictada): asi "Entendí" muestra a quien quedara registrado
-            compradorDicho: (() => { const p = personaDictada('comprador', i, suyo || {}); return p.registrado?.nombre ?? p.dicho; })(),
-            proveedorDicho: (() => { const p = personaDictada('proveedor', i, suyo || {}); return p.registrado?.nombre ?? p.dicho; })(),
-            precio: cantidadDicha(i.precio) ?? suyo?.precio ?? null,
-            medioPago: i.medio_pago || suyo?.medioPago || '',
-          };
-        });
-      // sin respuesta de la IA (no configurada o caida): se usa la interpretacion local
-      if (!mapeados.length) throw new Error('sin IA');
-      setItemsEntendidos(mapeados);
-    } catch {
-      if (numero !== consulta.current) return;
-      // Fallback: si la IA da error, usamos la interpretación local nativa
-      if (typeof interpretarMezclado === 'function') {
-        const local = interpretarMezclado(textoCompleto, todosLosProductos(), extraDictado, tipoVoz);
-        // igual que al agregar a la lista (agregarDictado)
-        setItemsEntendidos(local.map(r => ({ ...r, cantidad: cantidadDicha(r.cantidad) })));
-      } else {
-        setAviso('No se pudo usar la IA: se usa el reconocimiento local.');
-      }
+      const sugerencias = await procesarTextoConIA(limpio.valor);
+      if (numero === consulta.current) setVista({ texto: textoCompleto, filas: prepararDictado(limpio.valor, sugerencias) });
     } finally {
       if (numero === consulta.current) setCargandoIA(false);
     }
-  };
+  }
+
+  function finalizarVoz(r) {
+    if (reconocedor.current !== r) return;
+    reconocedor.current = null;
+    clearTimeout(espera.current);
+    setGrabando(false);
+    const hablado = textoActual.current;
+    if (r.procesarAlTerminar) procesarVoz(hablado);
+    else setVista({ texto: hablado, filas: prepararDictado(hablado) });
+  }
 
   function escucharNavegador() {
     const Reconocedor = reconocedorNavegador();
@@ -540,15 +503,14 @@ export function ModalLoteVoz() {
       for (let i = e.resultIndex; i < e.results.length; ++i) {
         trascripcion += e.results[i][0].transcript + ' ';
       }
-      setTexto(prev => {
-        const nuevoTexto = (prev + ' ' + trascripcion).trim();
-        return nuevoTexto;
-      });
+      if (reconocedor.current !== r) return;
+      textoActual.current = (textoActual.current + ' ' + trascripcion).trim();
+      setTexto(textoActual.current);
     };
 
     r.onerror = (e) => {
       // 'no-speech' es solo silencio: se sigue escuchando
-      if (e.error === 'no-speech') return;
+      if (reconocedor.current !== r || e.error === 'no-speech') return;
       // 'network': el servicio de voz del navegador (Google) corta las sesiones largas aunque haya internet.
       // Se vuelve a encender solo (onend) y lo dicho se conserva; solo se avisa si se corta varias veces
       // seguidas sin oir nada, que ya es un corte de verdad
@@ -556,22 +518,28 @@ export function ModalLoteVoz() {
       // cualquier otro error detiene de verdad (si no, onend lo reinicia y falla en bucle)
       r.debeSeguir = false;
       if (e.error !== 'aborted') setAviso(erroresMicrofono[e.error] ?? 'Error o corte en el micrófono.');
-      if (reconocedor.current === r) setGrabando(false);
+      finalizarVoz(r);
     };
 
-    r.onend = () => {
-      // solo se reinicia el reconocedor activo y si no se pidio parar
-      if (r.debeSeguir && reconocedor.current === r) {
-        const reanudar = () => {
-          if (!r.debeSeguir || reconocedor.current !== r) return;
-          try { r.start(); } catch { r.debeSeguir = false; setGrabando(false); }
-        };
-        // tras un corte se espera un poco antes de reconectar
-        if (r.cortes) setTimeout(reanudar, 400);
-        else reanudar();
-      } else if (reconocedor.current === r) {
-        setGrabando(false);
+    function iniciarReconocimiento() {
+      if (!r.debeSeguir || reconocedor.current !== r) return;
+      try {
+        r.start();
+        r.activo = true;
+        setGrabando(true);
+      } catch {
+        setAviso('No se pudo iniciar el micrófono.');
+        finalizarVoz(r);
       }
+    }
+
+    r.onend = () => {
+      r.activo = false;
+      if (reconocedor.current !== r) return;
+      // La última frase puede llegar entre stop() y onend.
+      if (!r.debeSeguir) finalizarVoz(r);
+      else if (r.cortes) setTimeout(iniciarReconocimiento, 400);
+      else iniciarReconocimiento();
     };
 
     // nunca dos reconocedores a la vez
@@ -579,33 +547,33 @@ export function ModalLoteVoz() {
     r.debeSeguir = true;
     reconocedor.current = r;
     setAviso('');
-    try {
-      r.start();
-      setGrabando(true);
-    } catch {
-      r.debeSeguir = false;
-      setAviso('No se pudo iniciar el micrófono.');
-    }
+    clearTimeout(espera.current);
+    iniciarReconocimiento();
   }
 
   // al cerrar la ventana de voz se apaga el microfono y no queda una consulta pendiente
   useEffect(() => () => {
+    ++consulta.current;
     detenerReconocedor(reconocedor);
     clearTimeout(espera.current);
   }, []);
 
   function alternar() {
-    if (grabando) {
-      clearTimeout(espera.current);
-      if (reconocedor.current) reconocedor.current.debeSeguir = false;
-      reconocedor.current?.stop();
-      setGrabando(false);
-      // Al apagar el micrófono (Tiempo 2), consultamos a la IA
-      procesarConOmni(texto);
-    } else {
+    if (!grabando) {
       escucharNavegador();
+      return;
     }
+    const r = reconocedor.current;
+    if (!r || r.procesarAlTerminar) return;
+    r.debeSeguir = false;
+    r.procesarAlTerminar = true;
+    // Durante la espera antes de reconectar no hay otra sesión que detener.
+    if (!r.activo) return finalizarVoz(r);
+    try { r.stop(); } catch { finalizarVoz(r); }
   }
+
+  const filas = vista?.texto === texto ? vista.filas : null;
+  const procesando = grabando || cargandoIA || Boolean(texto.trim() && !filas);
 
   // ingreso o salida: lo que se dijo o, si no se dijo, el de la lista que ya esta abierta
   // con los dos dichos ("ingreso de arroz y salida de leche") van juntos a la lista
@@ -621,12 +589,10 @@ export function ModalLoteVoz() {
         id="form-voz"
         ref={f.formulario}
         noValidate
-        /* 
-           Simplemente pasamos agregarDictado como callback a f.enviar. 
-           f.enviar le enviará la referencia del formulario (v) donde 
-           leer(v, 'dictado') extraerá automáticamente el valor del textarea.
-        */
-        onSubmit={e => f.enviar(e, agregarDictado)}
+        onSubmit={e => {
+          if (procesando) e.preventDefault();
+          else f.enviar(e, v => agregarDictado(v, vista));
+        }}
       >
         <Cabecera
           codigo={tipo ? <tipo.Icono /> : <IconoMicrofono />}
@@ -654,15 +620,19 @@ export function ModalLoteVoz() {
             <label htmlFor="dictado">LO QUE SE DIJO</label>
             <textarea
               id="dictado"
-              name="dictado" // 👈 Nombre crucial requerido por leer(v, 'dictado')
+              name="dictado"
               rows={2}
               value={texto}
               onChange={e => {
                 const escrito = e.target.value;
+                textoActual.current = escrito;
                 setTexto(escrito);
-                // se actualiza cuando deja de escribir, no con cada tecla
+                ++consulta.current;
+                setCargandoIA(false);
                 clearTimeout(espera.current);
-                espera.current = setTimeout(() => vistaLocal(escrito), ESPERA_AL_ESCRIBIR);
+                espera.current = setTimeout(() => {
+                  setVista({ texto: escrito, filas: prepararDictado(escrito) });
+                }, ESPERA_AL_ESCRIBIR);
               }}
               placeholder='Ej. "ingreso de dos kilos de arroz", "salida de tres latas de leche" o "venta de 2 panetones a Rosa Quispe, pagó con Yape"'
             />
@@ -671,21 +641,20 @@ export function ModalLoteVoz() {
 
           {cargandoIA && <p style={{ textAlign: 'center', color: '#007acc' }}>🤖 Procesando con IA…</p>}
 
-          {/* Renderizado de la lista entendida */}
-          {itemsEntendidos.length > 0 && (
+          {filas?.length > 0 && (
             <div className="entendido">
               <span>ENTENDÍ</span>
               <ul>
-                {itemsEntendidos.map((r, idx) => (
+                {filas.map((r, idx) => (
                   <LineaEntendida key={idx} r={r} conTipo={dicho.ambos} />
                 ))}
               </ul>
             </div>
           )}
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
-        <Botones textoGuardar="Agregar a la lista" />
+        <Botones textoGuardar="Agregar a la lista" desactivado={procesando} />
       </form>
     </Fondo>
   );
@@ -705,7 +674,7 @@ function textoMerchFila(x, tipo) {
   const nombre = campo => personaDeItem(x, campo) || x[`${campo}Dicho`] || '';
   return textoFilaMerch({
     esIngreso, proveedor: nombre('proveedor'), comprador: nombre('comprador'), costo: x.costo, precio: x.precio,
-    cantidad: x.cantidad, medio: nombreMedio(x.medioPago), taller: x.taller,
+    cantidad: x.cantidad, medio: nombreMedio(x.medioPago), taller: x.taller, igv: x.igv,
   });
 }
 
@@ -720,7 +689,7 @@ function FilaLote({ x, tipo }) {
   if (tipo === 'Ingreso' && x.vence !== undefined && (!merch || x.vence)) detalles.push(x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha de vencimiento');
   if (merch && textoMerchFila(x, tipo)) detalles.push(textoMerchFila(x, tipo));
   else if (tipo === 'Ingreso' && !merch && textoDonador(x)) detalles.push(textoDonador(x));
-  if (x.para.length) detalles.push(`Para ${textoPara(x)}`);
+  if (textoDestino(x)) detalles.push(vaAlRopero(x) ? `Va al ropero de ${x.para[0]}` : textoDestino(x));
   if (x.observaciones) detalles.push(x.observaciones);
   if (x.origen === 'voz' && producto) detalles.push(`Dijiste "${x.dicho}"`);
   if (x.origen === 'codigo') detalles.push(`Código ${x.codigoBarras}`);
@@ -788,7 +757,7 @@ export function ModalLoteLista({ modal }) {
             </section>
           ))}
           <button type="button" className="btn-anadir" data-accion="anadir" onClick={abrirBusqueda}>+ Añadir productos</button>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <div className="modal-footer">
@@ -820,21 +789,22 @@ function ConfirmarLote({ modal, onVolver }) {
     const { item, nuevo, categoria } = productoDeItem(x);
     const esIngreso = esIngresoItem(x);
     const antes = quedan.get(item) ?? item.cantidad;
-    const despues = redondear(antes + (esIngreso ? x.cantidad : -x.cantidad));
+    const alRopero = vaAlRopero(x);
+    const despues = alRopero ? antes : redondear(antes + (esIngreso ? x.cantidad : -x.cantidad));
     quedan.set(item, despues);
-    return { x, item, nuevo, antes, despues, esIngreso, merch: esMerch(categoria) };
+    return { alRopero, x, item, nuevo, antes, despues, esIngreso, merch: esMerch(categoria) };
   });
   const secciones = mezcla
     ? [['Ingreso', 'Ingresos', filas.filter(r => r.esIngreso)], ['Salida', 'Salidas', filas.filter(r => !r.esIngreso)]]
     : [[tipo, null, filas]];
 
   const detalle = (x, merch, esIngreso) => [
-    esIngreso && (!merch || x.vence) ? (x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha') : '',
+    esIngreso && x.vence !== undefined && (!merch || x.vence) ? (x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha') : '',
     merch ? textoMerchFila(x, tipoDeItem(x)) : esIngreso ? textoDonador(x) : '',
-    x.para.length ? `Para ${textoPara(x)}` : '',
+    vaAlRopero(x) ? `Va al ropero de ${x.para[0]}` : textoDestino(x),
     x.observaciones,
   ].filter(Boolean).join(' · ');
-  const ventas = redondear(salidasDe(lote).reduce((s, x) => s + (x.precio != null && x.cantidad ? totalVenta(x.precio, x.cantidad) : 0), 0));
+  const ventas = redondear(salidasDe(lote).reduce((s, x) => s + (x.precio != null && x.cantidad ? totalVenta(x.precio, x.cantidad, x.igv) : 0), 0));
   const tituloRevisa = { Ingreso: 'Revisa el ingreso', Salida: 'Revisa la salida', Mezcla: 'Revisa ingresos y salidas' }[tipo];
   const confirmar = { Ingreso: 'Confirmar ingreso', Salida: 'Confirmar salida', Mezcla: 'Confirmar todo' }[tipo];
 
@@ -847,7 +817,7 @@ function ConfirmarLote({ modal, onVolver }) {
           <section key={t} className="lote-seccion">
             {titulo && <h3 className={`lote-seccion-titulo ${tipos[t].color}`}><span>{tipos[t].signo}</span> {titulo} <small>{filasSeccion.length}</small></h3>}
             <ul className="lote-resumen">
-              {filasSeccion.map(({ x, item, nuevo, antes, despues, merch, esIngreso }) => (
+              {filasSeccion.map(({ alRopero, x, item, nuevo, antes, despues, merch, esIngreso }) => (
                 <li key={x.id}>
                   <div>
                     <b>{item.nombre}{nuevo ? ' (producto nuevo)' : ''}</b>
@@ -857,7 +827,7 @@ function ConfirmarLote({ modal, onVolver }) {
                   </div>
                   <div className={`lote-cambio ${esIngreso ? 'ingreso' : 'salida'}`}>
                     <em>{tipos[esIngreso ? 'Ingreso' : 'Salida'].signo}{x.cantidad} {item.unidad}</em>
-                    <small>{antes} → {despues}</small>
+                    <small>{alRopero ? `Ropería sigue en ${antes}` : `${antes} → ${despues}`}</small>
                   </div>
                 </li>
               ))}
@@ -865,7 +835,7 @@ function ConfirmarLote({ modal, onVolver }) {
           </section>
         ))}
         {ventas > 0 && <p className="lote-total-ventas">Total de ventas: <b>{soles(ventas)}</b></p>}
-        <MensajeError texto={f.error} />
+        <MensajeError f={f} />
       </div>
 
       <Botones textoGuardar={`${confirmar} (${items.length})`} enviando={f.enviando} conCancelar={false} />
@@ -895,8 +865,37 @@ function merchInicial(x) {
   });
   return {
     vence: x.vence, loteCodigo: x.loteCodigo, costo: x.costo, taller: x.taller, costoMateriales: x.costoMateriales,
-    precio: x.precio, medioPago: x.medioPago, comprobanteTipo: x.comprobanteTipo, comprobanteNumero: x.comprobanteNumero,
+    precio: x.precio, igv: x.igv, medioPago: x.medioPago, comprobanteTipo: x.comprobanteTipo, comprobanteNumero: x.comprobanteNumero,
     proveedor: persona('proveedor'), comprador: persona('comprador'),
+  };
+}
+
+function conBorrador(x, b, actividades) {
+  const donador = donadorInicial(x, actividades);
+  const merch = merchInicial(x);
+  if (!b) return { donador, merch, vence: x.vence, para: x.para, destino: x.destino, lugar: x.lugar, motivo: x.motivo, observaciones: x.observaciones };
+  const texto = campo => (typeof b[campo] === 'string' ? b[campo] : undefined);
+  const numero = campo => (texto(campo) ? Number(texto(campo).replace(',', '.')) : null);
+  const persona = tipo => ({ valor: texto(tipo) ?? '', nombre: texto(`${tipo}-nombre`) ?? '', telefono: texto(`${tipo}-telefono`) ?? '' });
+  const para = [].concat(b.para ?? []).filter(n => n && n !== 'otro');
+  if ([].concat(b.para ?? []).includes('otro') && texto('para-otro')) para.push(texto('para-otro'));
+  return {
+    donador: {
+      donador: texto('donador') ?? '', actividad: texto('actividad') ?? '', 'actividad-otra': texto('actividad-otra') ?? '',
+      'donador-nombre': texto('donador-nombre') ?? '', 'donador-telefono': texto('donador-telefono') ?? '',
+    },
+    merch: {
+      ...merch, loteCodigo: texto('lote-codigo') ?? '', costo: numero('costo'), taller: texto('taller') ?? '', costoMateriales: numero('costo-materiales'),
+      precio: numero('precio') ?? merch.precio, igv: b.igv === 'si', medioPago: texto('medio-pago') ?? '',
+      comprobanteTipo: texto('comprobante-tipo') ?? '', comprobanteNumero: texto('comprobante-numero') ?? '',
+      proveedor: persona('proveedor'), comprador: persona('comprador'),
+    },
+    vence: b['sin-vencimiento'] ? null : texto('vencimiento') || (x.vence ?? undefined),
+    para,
+    destino: texto('destino') ?? '',
+    motivo: (texto('motivo-baja') === 'otro' ? texto('motivo-baja-otro') : texto('motivo-baja')) ?? '',
+    lugar: texto('destino') === 'grupo' ? texto('grupo') : texto('lugar') === 'otro' ? texto('lugar-otro') : texto('lugar'),
+    observaciones: texto('observaciones') ?? '',
   };
 }
 
@@ -998,14 +997,18 @@ function ElegirProducto({ clave, onElegir, x, esSalida }) {
 export function ModalLoteItem({ modal }) {
   const f = useFormulario();
   const x = estado.lote?.items.find(i => i.id === modal.itemId);
+  const b = modal.borrador;
   const [clave, setClave] = useState(() => {
+    if (b?.producto && (b.producto === 'nuevo' ? x?.productoNuevo : productoPorClave(b.producto))) return b.producto;
     if (x?.productoNuevo) return 'nuevo';
     return x?.productoId != null ? claveProducto(x.categoria, x.productoId) : '';
   });
   const elegido = clave === 'nuevo' && x?.productoNuevo ? { item: x.productoNuevo, categoria: x.categoria, nuevo: true } : productoPorClave(clave);
   const decimales = elegido ? decimalesDe(elegido.item.unidad) : 2;
   const merch = Boolean(elegido && esMerch(elegido.categoria));
-  const [cantidad, setCantidad] = useState(x?.cantidad != null ? String(x.cantidad) : '');
+  // con lo que entra en esta misma lista
+  const hay = !elegido || elegido.nuevo ? 0 : disponibleEnLista(elegido.item, elegido.categoria);
+  const [cantidad, setCantidad] = useState(() => (typeof b?.cantidad === 'string' ? b.cantidad : x?.cantidad != null ? String(x.cantidad) : ''));
 
   // al cambiar de producto, corrige los decimales de lo escrito
   useEffect(() => {
@@ -1017,6 +1020,7 @@ export function ModalLoteItem({ modal }) {
   // cada fila con su tipo (la lista puede tener ingresos y salidas)
   const esIngreso = esIngresoItem(x);
   const actividades = opcionesActividad();
+  const inicial = conBorrador(x, b, actividades);
 
   const dudas = x.dudas.map(c => productoPorClave(c)?.item.nombre).filter(Boolean);
 
@@ -1042,6 +1046,7 @@ export function ModalLoteItem({ modal }) {
 
         <div className="modal-cuerpo">
           {x.dicho && <p className="lote-origen">Se dijo: <b>"{x.dicho}"</b></p>}
+          {x.avisos.fecha && <p className="lote-problema">Revisa la fecha de vencimiento del producto.</p>}
           {x.origen === 'codigo' && <p className="lote-origen">Código escaneado: <b>{x.codigoBarras}</b></p>}
 
           <div className="campo">
@@ -1062,25 +1067,27 @@ export function ModalLoteItem({ modal }) {
 
           <div className="dos-columnas">
             <div className="campo">
-              <label htmlFor="cantidad">CANTIDAD{elegido ? ` (${elegido.item.unidad.toUpperCase()})` : ''}</label>
-              <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" defaultValue={x.cantidad ?? ''} autoFocus={Boolean(elegido)} onAviso={f.setError} onInput={e => setCantidad(e.target.value)} />
-              {elegido && !esIngreso && <small>Se pueden usar {disponible(elegido.item)}</small>}
+              <label htmlFor="cantidad">CANTIDAD{!esIngreso && elegido?.categoria === 'Ropería' && ' EN TOTAL'}{elegido ? ` (${elegido.item.unidad.toUpperCase()})` : ''}</label>
+              <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" defaultValue={x.cantidad ?? ''} autoFocus={Boolean(elegido)} onAviso={f.setError} onInput={e => setCantidad(e.target.value)} className={elegido && !esIngreso && excede(cantidad, hay) ? 'excede' : undefined} />
+              {elegido && !esIngreso && <AyudaCantidad cantidad={cantidad} hay={hay} unidad={elegido.item.unidad}>Se pueden usar {hay}</AyudaCantidad>}
             </div>
-            {esIngreso && !merch && <CampoVencimiento inicial={x.vence} />}
-            {esIngreso && merch && <CampoVenceMerch key={clave} item={elegido.item} inicial={x.vence} />}
+            {esIngreso && !merch && llevaVence(elegido?.categoria) && <CampoVencimiento inicial={inicial.vence} />}
+            {esIngreso && merch && <CampoVenceMerch key={clave} item={elegido.item} inicial={inicial.vence} />}
           </div>
 
-          {merch && esIngreso && <CamposIngresoMerch key={clave} item={elegido.item} inicial={merchInicial(x)} onAviso={f.setError} />}
-          {merch && !esIngreso && <CamposSalidaMerch key={clave} item={elegido.item} cantidad={cantidad} inicial={merchInicial(x)} onAviso={f.setError} />}
+          {merch && esIngreso && <CamposIngresoMerch key={clave} item={elegido.item} inicial={inicial.merch} onAviso={f.setError} />}
+          {merch && !esIngreso && <CamposSalidaMerch key={clave} item={elegido.item} cantidad={cantidad} inicial={inicial.merch} onAviso={f.setError} />}
           {esIngreso && !merch && (
             <>
-              <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={donadorInicial(x, actividades)} />
+              <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={inicial.donador} />
             </>
           )}
-          {!esIngreso && elegido?.categoria === 'Salud' && <CampoPara ninos={opcionesNinos()} inicial={x.para} />}
-          <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={x.observaciones} />
+          {!esIngreso && elegido?.categoria === 'Ropería' && <CampoDestino key={clave} ninos={opcionesPara('Ropería')} grupos={opcionesGrupo()} lugares={opcionesLugar()} inicial={inicial} item={elegido.item} cantidad={cantidad} hay={hay} />}
+          {esIngreso && elegido?.categoria === 'Ropería' && <CampoParaNino key={clave} ninos={opcionesPara('Ropería')} inicial={inicial.para[0] ?? ''} />}
+          {!esIngreso && llevaPara(elegido?.categoria) && elegido.categoria !== 'Ropería' && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={inicial.para} />}
+          <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={inicial.observaciones} />
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <Botones textoGuardar="Guardar" />

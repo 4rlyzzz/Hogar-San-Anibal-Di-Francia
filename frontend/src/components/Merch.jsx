@@ -5,11 +5,11 @@ import { IconoProveedores, IconoCompradores } from '../assets/iconos.jsx';
 import { guardarEdicionMerch, guardarPersona } from '../acciones.js';
 import {
   tiposMerch, ordenTipos, unidadesVenta, articulosDe, tallas, comprobantes, mediosPago, nombreMerch, precioSugerido, soles,
-  pideVence, puedeVence, llevaLote, llevaProveedor, pideProveedor, llevaCosto, totalVenta, mayuscula, textoTipo,
+  puedeVence, llevaLote, llevaProveedor, pideProveedor, llevaCosto, totalVenta, montoIgv, mayuscula, textoTipo,
 } from '../logica/merch.js';
 import { personas } from '../logica/personas.js';
 import { formatoNombre } from '../logica/comunes.js';
-import { useFormulario, CampoNumero, Fondo, Cabecera, Botones, MensajeError, CampoVencimiento } from './Formulario.jsx';
+import { useFormulario, CampoNumero, Fondo, Cabecera, Botones, MensajeError } from './Formulario.jsx';
 import { Desplegable } from './Desplegable.jsx';
 
 const numeroDe = texto => {
@@ -28,7 +28,7 @@ export function CampoPersona({ tipo, obligatorio = false, inicial = {} }) {
     <>
       <div className="campo">
         <label htmlFor={tipo}>{p.singular.toUpperCase()}{obligatorio ? '' : ' (OPCIONAL)'}</label>
-        <Desplegable id={tipo} name={tipo} opciones={opciones} valor={elegido} onChange={setElegido} />
+        <Desplegable id={tipo} name={tipo} buscar={`Buscar ${p.singular}`} opciones={opciones} valor={elegido} onChange={setElegido} />
       </div>
       <div className="dos-columnas" hidden={elegido !== 'nuevo'}>
         <div className="campo">
@@ -61,15 +61,13 @@ function CampoComprobante({ inicial = {} }) {
 }
 
 export function CampoVenceMerch({ item, inicial }) {
-  if (pideVence(item)) {
-    return (
-      <div className="campo">
-        <label htmlFor="vencimiento">VENCE</label>
-        <input id="vencimiento" name="vencimiento" type="date" defaultValue={inicial || ''} />
-      </div>
-    );
-  }
-  return puedeVence(item) ? <CampoVencimiento inicial={inicial} /> : null;
+  if (!puedeVence(item)) return null;
+  return (
+    <div className="campo">
+      <label htmlFor="vencimiento">VENCE (OPCIONAL)</label>
+      <input id="vencimiento" name="vencimiento" type="date" defaultValue={inicial || ''} />
+    </div>
+  );
 }
 
 export function CamposIngresoMerch({ item, inicial = {}, onAviso }) {
@@ -88,9 +86,9 @@ export function CamposIngresoMerch({ item, inicial = {}, onAviso }) {
         <>
           <div className="dos-columnas">
             <div className="campo">
-              <label htmlFor="costo">COSTO UNITARIO (S/)</label>
+              <label htmlFor="costo">COSTO DE COMPRA POR {item.unidad === 'unidades' ? 'UNIDAD' : item.unidad.slice(0, -1).toUpperCase()} (S/)</label>
               <CampoNumero id="costo" decimales={2} placeholder="Ej. 18.50" defaultValue={inicial.costo ?? ''} onAviso={onAviso} />
-              <small>Lo que costó cada {item.unidad === 'unidades' ? 'unidad' : item.unidad.slice(0, -1)}</small>
+              <small>Lo que el hogar pagó por cada {item.unidad === 'unidades' ? 'unidad' : item.unidad.slice(0, -1)} en esta compra (no el precio de venta{item.precio != null ? `, que es ${soles(item.precio)}` : ''})</small>
             </div>
             {lote}
           </div>
@@ -120,6 +118,7 @@ export function CamposSalidaMerch({ item, cantidad, inicial = {}, onAviso }) {
   const [precio, setPrecio] = useState(inicial.precio != null ? String(inicial.precio) : String(sugerido));
   const tocado = useRef(inicial.precio != null && inicial.precio !== sugerido);
   const [medio, setMedio] = useState(inicial.medioPago ?? '');
+  const [igv, setIgv] = useState(inicial.igv ? 'si' : 'no');
 
   useEffect(() => {
     if (!tocado.current) setPrecio(String(sugerido));
@@ -131,7 +130,7 @@ export function CamposSalidaMerch({ item, cantidad, inicial = {}, onAviso }) {
     <>
       <div className="dos-columnas">
         <div className="campo">
-          <label htmlFor="precio">PRECIO UNITARIO (S/)</label>
+          <label htmlFor="precio">PRECIO DE VENTA POR UNIDAD (S/)</label>
           <CampoNumero
             id="precio"
             decimales={2}
@@ -152,9 +151,15 @@ export function CamposSalidaMerch({ item, cantidad, inicial = {}, onAviso }) {
           </small>
         </div>
         <div className="campo">
-          <label>TOTAL</label>
-          <div className="input-fijo merch-total" id="total-venta">{valor != null && n ? soles(totalVenta(valor, n)) : '—'}</div>
+          <label>TOTAL{igv === 'si' ? ' (CON IGV)' : ''}</label>
+          <div className="input-fijo merch-total" id="total-venta">{valor != null && n ? soles(totalVenta(valor, n, igv === 'si')) : '—'}</div>
+          {igv === 'si' && valor != null && n > 0 && <small>{soles(totalVenta(valor, n))} + IGV {soles(montoIgv(totalVenta(valor, n)))}</small>}
         </div>
+      </div>
+
+      <div className="campo">
+        <label htmlFor="igv">IGV (18%)</label>
+        <Desplegable id="igv" name="igv" valor={igv} onChange={setIgv} opciones={[['no', 'No, sin IGV'], ['si', 'Sí, sumar el 18% al total']]} />
       </div>
 
       <CampoPersona tipo="comprador" inicial={inicial.comprador} />
@@ -169,14 +174,18 @@ export function CamposSalidaMerch({ item, cantidad, inicial = {}, onAviso }) {
 }
 
 export function CamposProductoMerch({ modal, onAviso, onNombre }) {
-  const [tipo, setTipo] = useState(modal.tipoMerch ?? 'paneton');
+  const b = modal.borrador ?? {};
+  const pestana = estado.seccion === 'Merchandising' ? estado.merchFiltros : {};
+  const [tipo, setTipo] = useState(() => [b['tipo-merch'], modal.tipoMerch, pestana.tipoMerch].find(t => ordenTipos.includes(t)) ?? 'paneton');
   const subs = tiposMerch[tipo].subcategorias;
-  const [sub, setSub] = useState(subs[0]?.[0] ?? null);
-  const [unidad, setUnidad] = useState('unidades');
-  const [articulo, setArticulo] = useState('');
-  const [talla, setTalla] = useState('');
-  const [perecible, setPerecible] = useState('');
-  const [campos, setCampos] = useState({ nombreBase: modal.nombre ?? '', marca: '', presentacion: '', variante: '', color: '' });
+  const [sub, setSub] = useState(() => [b.subcategoria, pestana.subcategoria].find(v => subs.some(([s]) => s === v)) ?? subs[0]?.[0] ?? null);
+  const [unidad, setUnidad] = useState(() => (unidadesVenta.some(([u]) => u === b.unidad) ? b.unidad : 'unidades'));
+  const [articulo, setArticulo] = useState(b.articulo ?? '');
+  const [talla, setTalla] = useState(tallas.includes(b.talla) ? b.talla : '');
+  const [perecible, setPerecible] = useState(['si', 'no'].includes(b.perecible) ? b.perecible : '');
+  const [campos, setCampos] = useState({
+    nombreBase: b.nombre ?? modal.nombre ?? '', marca: b.marca ?? '', presentacion: b.presentacion ?? '', variante: b.variante ?? '', color: b.color ?? '',
+  });
 
   function cambiarTipo(t) {
     setTipo(t);
@@ -225,14 +234,14 @@ export function CamposProductoMerch({ modal, onAviso, onNombre }) {
 
       <div className="campo">
         <label htmlFor="nombre">NOMBRE</label>
-        <input id="nombre" name="nombre" type="text" maxLength={largos.nombreProducto} autoComplete="off" autoFocus defaultValue={modal.nombre}
+        <input id="nombre" name="nombre" type="text" maxLength={largos.nombreProducto} autoComplete="off" autoFocus defaultValue={campos.nombreBase}
           placeholder={{ paneton: 'Ej. Panetón Clásico', hogar: 'Ej. Rosario de madera', promocional: 'Ej. Polo del Hogar' }[tipo]} onInput={escribir('nombreBase')} />
       </div>
 
       {tipo === 'paneton' && (
         <div className="dos-columnas">
           <div className="campo">
-            <label htmlFor="marca">MARCA</label>
+            <label htmlFor="marca">MARCA (OPCIONAL)</label>
             <input id="marca" name="marca" type="text" maxLength={largos.marca} placeholder="Ej. D'Onofrio" onInput={escribir('marca')} />
           </div>
           <div className="campo">
@@ -324,7 +333,7 @@ function CamposPrecio({ esPaneton, unidad, onAviso, inicial = {} }) {
         <div className="campo">
           <label htmlFor="precio">PRECIO DE VENTA (S/)</label>
           <CampoNumero id="precio" decimales={2} placeholder="Ej. 25.00" defaultValue={inicial.precio ?? ''} onAviso={onAviso} />
-          <small>Por {unidad === 'unidades' ? 'unidad' : unidad.slice(0, -1)}</small>
+          <small>A cuánto lo vende el hogar, por {unidad === 'unidades' ? 'unidad' : unidad.slice(0, -1)}. Lo que costó se pone en cada ingreso</small>
         </div>
         <div className="campo">
           <label htmlFor="minimo">STOCK MÍNIMO</label>
@@ -374,7 +383,7 @@ export function ModalEditarMerch({ modal }) {
             <textarea id="descripcion" name="descripcion" rows={2} maxLength={largos.descripcion} defaultValue={item.descripcion} />
           </div>
           <p className="ajuste-nota">El nuevo precio vale para las próximas ventas: las ya registradas conservan el suyo.</p>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Guardar cambios" enviando={f.enviando} />
       </form>
@@ -413,7 +422,7 @@ export function ModalPersona({ modal }) {
             <label htmlFor="nuevo-observaciones">OBSERVACIONES (OPCIONAL)</label>
             <textarea id="nuevo-observaciones" name="nuevo-observaciones" rows={2} maxLength={largos.observaciones} placeholder={esProveedor ? 'Ej. pide adelanto' : 'Ej. compra cada Navidad'} />
           </div>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar={`Agregar ${p.singular}`} enviando={f.enviando} />
       </form>
@@ -421,9 +430,10 @@ export function ModalPersona({ modal }) {
   );
 }
 
-export function textoFilaMerch({ esIngreso, proveedor, comprador, costo, precio, cantidad, medio, taller }) {
+export function textoFilaMerch({ esIngreso, proveedor, comprador, costo, precio, cantidad, medio, taller, igv = false }) {
   if (esIngreso) {
     return [proveedor ? `Compra a ${proveedor}` : taller ? `Hecho por ${taller}` : '', costo != null ? `${soles(costo)} c/u` : ''].filter(Boolean).join(' · ');
   }
-  return [comprador ? `Venta a ${comprador}` : 'Venta', precio != null && cantidad ? soles(totalVenta(precio, cantidad)) : '', medio].filter(Boolean).join(' · ');
+  const total = precio != null && cantidad ? `${soles(totalVenta(precio, cantidad, igv))}${igv ? ' con IGV' : ''}` : '';
+  return [comprador ? `Venta a ${comprador}` : 'Venta', total, medio].filter(Boolean).join(' · ');
 }

@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from .couchdb_service import COUCHDB_URL, DBS, _request
+from .couchdb_service import COUCHDB_URL, BASES, _request
 
 # hora de Lima: el nombre del archivo y "que dia es" van en esa hora
 ZONA = timezone(timedelta(hours=-5))
@@ -49,7 +49,7 @@ class ErrorRespaldo(Exception):
 def exportar():
     """{'docs': [...]} con todos los documentos (sin _rev ni los indices). Sirve para setup_couch --datos."""
     docs = []
-    for base in DBS.values():
+    for base in BASES:
         desde = None
         while True:
             params = {'include_docs': 'true', 'limit': PAGINA + 1}

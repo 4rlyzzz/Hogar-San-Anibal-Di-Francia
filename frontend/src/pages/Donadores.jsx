@@ -74,7 +74,7 @@ export function Donadores() {
 
         {abierto && (
           <PanelFiltros grupo="donadoresFiltros" resultados={lista.length}>
-            <CampoSelect grupo="donadoresFiltros" campo="actividad" titulo="Actividad que apoyó" opciones={opcionesCon('Todas', actividades)} actual={f.actividad} />
+            <CampoSelect grupo="donadoresFiltros" campo="actividad" titulo="Actividad que apoyó" opciones={opcionesCon('Todas', actividades)} actual={f.actividad} buscar="Buscar actividad" />
             <CampoSelect grupo="donadoresFiltros" campo="anio" titulo="Año" opciones={opcionesCon('Todos', anios)} actual={f.anio} />
           </PanelFiltros>
         )}

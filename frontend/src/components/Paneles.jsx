@@ -1,20 +1,21 @@
-// paneles que salen por la derecha (en celular, desde abajo): producto, movimiento, donador, actividad y alertas
+// paneles que salen por la derecha (en celular, desde abajo): producto, movimiento, donador y actividad
 import { useEstado } from '../estado.js';
 import { usuario } from '../data/datos.js';
 import { IconoAjustar, IconoSalida, IconoIngreso, IconoEditar } from '../assets/iconos.jsx';
 import {
   cerrarModal, abrirMovimiento, abrirAjuste, abrirUnir, historialProducto, movimientosDe, verMovimiento, corregirAjuste,
-  filtrarProducto, historialDonador, verProducto, cambiarRol, cambiarActivo, esAdmin, sePuedeAdministrar, abrirClave, abrirArea, puedeCambiarArea, roles,
+  filtrarProducto, historialDonador, cambiarRol, cambiarActivo, esAdmin, sePuedeAdministrar, abrirClave, abrirArea, puedeCambiarArea, roles,
   abrirEditarMerch, abrirEditarMinimo, historialPersona,
 } from '../acciones.js';
 import { esMerch, textoTipo, textoPrecio, soles, nombreMedio, nombreComprobante, mayuscula } from '../logica/merch.js';
 import { personas, movimientosDePersona, montoDe, tiposDe } from '../logica/personas.js';
 import {
   nombreCategoria, colorVencimiento, textoCambio, textoStock, textoPresentacion, textoTotal, disponible, stockAntes,
-  movimientosEntre, iniciales, fechaDe, fechaLarga, textoFecha, tiempoRelativo, mismoId, textoPara,
+  movimientosEntre, iniciales, fechaDe, fechaLarga, textoFecha, tiempoRelativo, mismoId, textoPara, textoDestino,
+  subcategoriasInventario, nombreSubcategoria,
 } from '../logica/comunes.js';
 import { fechaVence } from '../logica/lotes.js';
-import { problemasDe, coloresPrioridad, orden, grupos } from '../logica/alertas.js';
+import { problemasDe, coloresPrioridad } from '../logica/alertas.js';
 import { actividadesDe } from '../logica/donadores.js';
 import { actividadDe, coloresActividad, nombreDia } from '../logica/actividad.js';
 import { Fondo, BotonVolver } from './Formulario.jsx';
@@ -41,7 +42,7 @@ export function ListaProblemas({ problemas }) {
   );
 }
 
-// en una linea (tabla de Inicio)
+// en una linea (Alertas y el resumen de Inicio)
 export function PastillasProblemas({ problemas }) {
   return problemas.map(p => (
     <span key={p.tipo} className={`pastilla-alerta ${coloresPrioridad[p.prioridad]}`} title={`${p.tipo}: ${p.detalle}`}>
@@ -108,6 +109,11 @@ function DatosMerch({ item }) {
   );
 }
 
+function textoInventario(item, categoria) {
+  if (!subcategoriasInventario(categoria).length) return nombreCategoria(categoria);
+  return `${nombreCategoria(categoria)} · ${nombreSubcategoria(categoria, item.subcategoria) || 'Sin subcategoría'}`;
+}
+
 export function PanelProducto({ modal }) {
   useEstado();
   const { item, categoria } = modal;
@@ -124,7 +130,7 @@ export function PanelProducto({ modal }) {
           <span className={`tarjeta-codigo ${colorVencimiento(item)}`}>{item.codigo}</span>
           <div>
             <div className="modal-titulo">{item.nombre}</div>
-            <div className="modal-sub">{merch ? `${nombreCategoria(categoria)} · ${textoTipo(item)}` : nombreCategoria(categoria)}</div>
+            <div className="modal-sub">{merch ? `${nombreCategoria(categoria)} · ${textoTipo(item)}` : textoInventario(item, categoria)}</div>
           </div>
           <Cerrar />
         </div>
@@ -134,7 +140,7 @@ export function PanelProducto({ modal }) {
             <div>
               <b>{item.cantidad} <small>{item.unidad}</small></b>
               {merch && <span className="producto-total">{textoPrecio(item)}{item.cantidad ? ` · en stock vale ${soles(item.cantidad * (item.precio ?? 0))}` : ''}</span>}
-              {!merch && textoPresentacion(item) && <span className="producto-total">{textoPresentacion(item)} · {textoTotal(item)}</span>}
+              {!merch && textoTotal(item) && <span className="producto-total">{textoPresentacion(item)} · {textoTotal(item)}</span>}
             </div>
             {problemas.length === 0 && <span className={`texto-${estadoProducto.color}`}>● {estadoProducto.texto}</span>}
           </div>
@@ -154,7 +160,7 @@ export function PanelProducto({ modal }) {
             </button>
           ) : (
             <button className="btn btn-blanco btn-contar" data-accion="editar-minimo" onClick={() => abrirEditarMinimo(categoria, item.id)}>
-              <IconoEditar /> Editar stock mínimo
+              <IconoEditar /> {subcategoriasInventario(categoria).length ? 'Editar stock mínimo y subcategoría' : 'Editar stock mínimo'}
             </button>
           )}
 
@@ -194,13 +200,13 @@ export function PanelProducto({ modal }) {
 // ---------- detalle de un movimiento ----------
 // nombre visible de cada campo
 const etiquetasMovimiento = {
-  responsable: 'Responsable', donador: 'Donado por', actividad: 'Actividad', para: 'Para (niño/a)', motivo: 'Motivo', nota: 'Detalle',
-  proveedor: 'Proveedor', taller: 'Elaborado por', comprador: 'Comprador', costoUnitario: 'Costo unitario', costoTotal: 'Costo total',
-  costoMateriales: 'Costo de materiales', precioUnitario: 'Precio unitario', total: 'Total', medioPago: 'Medio de pago',
+  responsable: 'Responsable', donador: 'Donado por', actividad: 'Actividad', destino: 'A dónde fue', para: 'Para (niño/a)', motivo: 'Motivo', nota: 'Detalle',
+  proveedor: 'Proveedor', taller: 'Elaborado por', comprador: 'Comprador', costoUnitario: 'Costo de compra c/u', costoTotal: 'Costo de compra total',
+  costoMateriales: 'Costo de materiales', precioUnitario: 'Precio de venta c/u', subtotal: 'Subtotal', montoIgv: 'IGV (18%)', total: 'Total', medioPago: 'Medio de pago',
   comprobanteTipo: 'Comprobante', loteCodigo: 'Lote del fabricante',
   observaciones: 'Observaciones', lote: 'Lote', vence: 'Vence', lotes: 'Salió de', insumoOriginal: 'Se registró como',
 };
-const enSoles = new Set(['costoUnitario', 'costoTotal', 'costoMateriales', 'precioUnitario', 'total']);
+const enSoles = new Set(['costoUnitario', 'costoTotal', 'costoMateriales', 'precioUnitario', 'subtotal', 'montoIgv', 'total']);
 
 // campos que necesitan formato
 function textoCampo(campo, valor, fila) {
@@ -210,15 +216,21 @@ function textoCampo(campo, valor, fila) {
   if (campo === 'lotes') return valor.map(l => `Lote del ${l.ingreso}: ${l.cantidad} ${fila.unidad}`).join(' · ');
   if (campo === 'vence') return fechaVence(valor);
   if (campo === 'para') return textoPara(fila);
+  if (campo === 'destino') return textoDestino(fila);
   return String(valor);
 }
+
+const destinoAparte = fila => ['hogar', 'grupo', 'lugar', 'baja'].includes(fila.destino);
 
 // solo los campos para leer, en este orden (los internos como producto_id o canal no se muestran)
 function DatosMovimiento({ fila }) {
   // no muestra listas vacias
   const filas = Object.keys(etiquetasMovimiento)
-    .map(campo => [campo, fila[campo]])
-    .filter(([, valor]) => valor !== '' && valor != null && !(Array.isArray(valor) && !valor.length));
+    .map(campo => [campo, campo === 'destino' && !destinoAparte(fila) ? '' : fila[campo]])
+    .filter(([, valor]) => valor !== '' && valor != null && !(Array.isArray(valor) && !valor.length))
+    .filter(([campo]) => fila.igv || (campo !== 'subtotal' && campo !== 'montoIgv'))
+    // ya se lee en "A dónde fue": "Ya no sirve: rota"
+    .filter(([campo]) => campo !== 'motivo' || fila.destino !== 'baja');
   if (filas.length === 0) return null;
   return (
     <dl className="mov-datos">
@@ -558,49 +570,6 @@ export function PanelActividad({ modal }) {
           })}
           {visibles.length === 0 && <li className="vacio">Todavía no hay actividad</li>}
           {items.length > limite && <li className="actividad-mas">Mostrando las {limite} más recientes de {items.length}</li>}
-        </ul>
-      </aside>
-    </Fondo>
-  );
-}
-
-// ---------- panel de la campanita ----------
-export function PanelAlertas({ alertas }) {
-  const urgentes = alertas.filter(a => a.prioridad === 'Alta').length;
-
-  return (
-    <Fondo panel>
-      <aside className="panel-actividad" aria-label="Alertas">
-        <div className="panel-actividad-cabecera">
-          <BotonVolver />
-          <div>
-            <div className="modal-titulo">Alertas</div>
-            <div className="modal-sub">{urgentes ? `${urgentes} urgentes de ${alertas.length}` : `${alertas.length} para revisar`}</div>
-          </div>
-          <Cerrar />
-        </div>
-
-        <ul className="panel-actividad-lista">
-          {orden.map(prioridad => {
-            const delGrupo = alertas.filter(a => a.prioridad === prioridad);
-            if (delGrupo.length === 0) return null;
-            return [
-              <li key={prioridad} className="actividad-dia">{grupos[prioridad]} · {delGrupo.length}</li>,
-              ...delGrupo.map(a => (
-                <li key={prioridad + a.categoria + a.item.id}>
-                  <button className="actividad-item alerta-item" data-accion="ver-producto" onClick={() => verProducto(a.categoria, a.item.id)}>
-                    <span className={`actividad-punto ${coloresPrioridad[a.prioridad]}`} />
-                    <span>
-                      <b>{a.item.nombre}</b>
-                      <small>{a.tipo} · {a.detalle}</small>
-                    </span>
-                    <span className="actividad-hora">{nombreCategoria(a.categoria)}</span>
-                  </button>
-                </li>
-              )),
-            ];
-          })}
-          {alertas.length === 0 && <li className="vacio">Todo en orden, no hay alertas</li>}
         </ul>
       </aside>
     </Fondo>

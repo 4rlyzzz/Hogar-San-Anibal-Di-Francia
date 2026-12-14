@@ -1,4 +1,4 @@
-import { fechaDe, cambioDe, nombreCategoria, textoPara, mediosPago } from './comunes.js';
+import { fechaDe, cambioDe, nombreCategoria, textoPara, textoDestino, mediosPago } from './comunes.js';
 
 const negrita = texto => ({ value: texto, fontWeight: 'bold' });
 
@@ -28,15 +28,15 @@ const columnasHistorial = [
   { header: negrita('Responsable'), width: 16, cell: f => texto(f.responsable) },
   { header: negrita('Donador'), width: 24, cell: f => texto(f.donador || '') },
   { header: negrita('Actividad'), width: 22, cell: f => texto(f.actividad || '') },
-  { header: negrita('Para'), width: 18, cell: f => texto(textoPara(f)) },
+  { header: negrita('Para'), width: 18, cell: f => texto(['hogar', 'grupo', 'lugar', 'baja'].includes(f.destino) ? textoDestino(f) : textoPara(f)) },
   { header: negrita('Motivo del ajuste'), width: 26, cell: f => texto(f.motivo || '') },
   { header: negrita('Detalle'), width: 30, cell: f => texto(f.nota || (f.corrige ? `Corrige el ajuste del ${f.corrige.fecha}` : '')) },
   { header: negrita('Observaciones'), width: 30, cell: f => texto(f.observaciones || '') },
   { header: negrita('Proveedor'), width: 24, cell: f => texto(f.proveedor || '') },
   { header: negrita('Elaborado por'), width: 22, cell: f => texto(f.taller || '') },
   { header: negrita('Comprador'), width: 24, cell: f => texto(f.comprador || '') },
-  { header: negrita('Costo unitario'), width: 14, cell: f => soles(f.costoUnitario) },
-  { header: negrita('Precio unitario'), width: 14, cell: f => soles(f.precioUnitario) },
+  { header: negrita('Costo de compra c/u'), width: 14, cell: f => soles(f.costoUnitario) },
+  { header: negrita('Precio de venta c/u'), width: 14, cell: f => soles(f.precioUnitario) },
   { header: negrita('Total'), width: 12, cell: f => soles(f.total ?? f.costoTotal) },
   { header: negrita('Medio de pago'), width: 14, cell: f => texto(mediosPago.find(([v]) => v === f.medioPago)?.[1] ?? '') },
   { header: negrita('Comprobante'), width: 18, cell: f => texto(comprobante(f)) },
