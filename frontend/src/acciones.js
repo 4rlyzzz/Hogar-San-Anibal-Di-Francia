@@ -30,7 +30,7 @@ import { estado, refrescar, alRefrescar } from './estado.js';
 import { usuario, actividadesDonacion, ninos } from './data/datos.js';
 import { reglas, cantidadDe, cantidadMaxima, numero as reglaNumero, limpiarTexto, fechaFiltro, largos } from './validacion.js';
 import {
-  iniciales, nombreCategoria, motivoCorreccion, motivosAjuste, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
+  iniciales, nombrePersona, nombreCategoria, motivoCorreccion, motivosAjuste, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
   pluralizar, envaseSingular, mismoId, redondear, ninosDe, textoPresentacion, formatoNombre, momento,
   inventarios, inventarioDe, categoriaDeBase, subcategoriasInventario, nombreSubcategoria,
 } from './logica/comunes.js';
@@ -132,7 +132,6 @@ export function abrirModal(modal) {
   const anterior = estado.modal;
   const volver = 'volver' in modal ? modal.volver : anterior ? () => abrirModal({ ...anterior, volver: anterior.volver ?? null }) : null;
   estado.modal = { ...modal, volver, id: siguienteModal++ };
-  estado.menuUsuario = false;
   refrescar();
 }
 
@@ -239,7 +238,7 @@ function movimientoDesdeDoc(doc) {
     cantidad: Number(doc.cantidad) || 0,
     saldo: Number(doc.saldo) || 0,
     // el nombre de la cuenta (no cambia); nunca el usuario con el que se entra, que si puede cambiar
-    responsable: doc.responsable || cuentaPorId(doc.usuario_id)?.nombre || 'Sin responsable',
+    responsable: nombrePersona(doc.responsable || cuentaPorId(doc.usuario_id)?.nombre) || 'Sin responsable',
     donador: nombreDonador(doc.donador),
     ...(doc.proveedor && { proveedor: nombreDonador(doc.proveedor) }),
     ...(doc.comprador && { comprador: nombreDonador(doc.comprador) }),
@@ -289,10 +288,14 @@ async function crearProductoBD(nuevo, categoria) {
 // el producto queda como lo dejo el servidor; si lo rechaza (otra persona saco antes, por ejemplo),
 // el producto se pone al dia y se lanza Invalido con el motivo, para mostrarlo en la ventana
 async function enviarMovimiento(item, peticion) {
+  return (await enviarMovimientos(item, peticion))[0];
+}
+
+async function enviarMovimientos(item, peticion) {
   try {
-    const { producto, movimiento } = await enviarMovimientoAPI({ canal: 'manual', ...peticion, producto_id: item.id });
+    const { producto, movimiento, movimientos } = await enviarMovimientoAPI({ canal: 'manual', ...peticion, producto_id: item.id });
     actualizarProducto(item, producto);
-    return movimientoDesdeDoc(movimiento);
+    return (movimientos ?? [movimiento]).map(movimientoDesdeDoc);
   } catch (err) {
     const datos = err.response?.data;
     if (datos?.producto) {
@@ -305,8 +308,8 @@ async function enviarMovimiento(item, peticion) {
 }
 
 // el movimiento nuevo va arriba del historial
-function agregarAlHistorial(fila) {
-  estado.historial.unshift(fila);
+function agregarAlHistorial(...filas) {
+  estado.historial.unshift(...filas.reverse());
   refrescar();
 }
 
@@ -351,6 +354,7 @@ export function iniciar() {
   // antes de recargar o cerrar la pestaña se anota donde estaba
   window.addEventListener('pagehide', guardarVista);
   window.addEventListener('pagehide', guardarRegistro);
+  window.addEventListener('storage', alCambiarEnOtraPestana);
   alRefrescar(anotarBorrador);
 
   // al volver a la pestaña (o desbloquear el celular) se trae lo que otros hicieron mientras tanto
@@ -372,20 +376,41 @@ export function iniciar() {
 const claveRegistro = () => `registro:${usuario.id}`;
 const seccionesConRegistro = () => ['Inicio', ...inventarios.map(i => i.categoria), 'Historial'];
 const ventanasConBorrador = ['lote-item', 'producto'];
+// mientras cargan los datos no se guarda ni se borra nada: todavia no se leyo lo que quedo a medias
+let registroLeido = false;
+// esta pestaña tiene o tuvo la lista guardada: solo ella la puede borrar (otra pestaña sin lista no)
+let registroPropio = false;
+// productos nuevos que se cerraron a medias (los guardados antes de poder tener varios eran uno solo)
+export const productosAMedias = lote => lote?.pendientes ?? (lote?.pendiente ? [lote.pendiente] : []);
+
+// lo ultimo que esta pestaña leyo o guardo: si aqui nada cambio no se escribe
+// (una pestaña quieta pondria su lista vieja encima de la que se sigue en otra)
+let ultimoRegistro = '';
+const anotarRegistroLeido = () => {
+  ultimoRegistro = JSON.stringify([estado.lote, ventanaAbierta()]);
+};
+
+function ventanaAbierta() {
+  const m = estado.modal;
+  return estado.lote && m && ventanasConBorrador.includes(m.tipo) ? ventanaAMedias(m) : null;
+}
 
 function guardarRegistro() {
-  if (!usuario.id) return;
+  if (!usuario.id || !registroLeido) return;
   try {
-    if (!estado.lote) {
-      localStorage.removeItem(claveRegistro());
+    const abierta = ventanaAbierta();
+    if (!estado.lote || (!estado.lote.items.length && !abierta && !productosAMedias(estado.lote).length)) {
+      if (registroPropio) localStorage.removeItem(claveRegistro());
+      registroPropio = false;
+      ultimoRegistro = '';
       return;
     }
-    const m = estado.modal;
-    const abierta = m && ventanasConBorrador.includes(m.tipo) ? ventanaAMedias(m) : estado.lote.pendiente ?? null;
-    if (!estado.lote.items.length && !abierta) {
-      localStorage.removeItem(claveRegistro());
-      return;
-    }
+    registroPropio = true;
+    // para reconocer la misma lista en otra pestaña
+    estado.lote.clave ??= `${Date.now()}-${Math.random()}`;
+    const ahora = JSON.stringify([estado.lote, abierta]);
+    if (ahora === ultimoRegistro) return;
+    ultimoRegistro = ahora;
     localStorage.setItem(claveRegistro(), JSON.stringify({ lote: estado.lote, abierta, guardado: Date.now() }));
   } catch {
     return;
@@ -395,7 +420,7 @@ function guardarRegistro() {
 function ventanaAMedias(m) {
   return {
     tipo: m.tipo, itemId: m.itemId ?? null, categoria: m.categoria ?? null, nombre: m.nombre ?? '', codigoBarras: m.codigoBarras ?? '',
-    presentacion: m.presentacion ?? null, borrador: m.borrador ?? null, borradorFila: m.borradorFila ?? null,
+    presentacion: m.presentacion ?? null, borrador: m.borrador ?? null, borradorFila: m.borradorFila ?? null, areaFija: m.areaFija === true,
   };
 }
 
@@ -407,15 +432,54 @@ function apartarVentana() {
     if (x) x.borrador = m.borrador;
     return;
   }
-  estado.lote.pendiente = ventanaAMedias(m);
+  estado.lote.pendientes = [...productosAMedias(estado.lote), ventanaAMedias(m)];
   mostrarToast('Quedó a medias: lo sigues con el botón +');
 }
 
-export function seguirRegistro() {
-  if (!estado.lote) return;
-  const pendiente = estado.lote.pendiente;
+// cual: posicion en la lista de productos a medias
+export function seguirRegistro(cual = 0) {
+  const pendiente = sacarAMedias(cual);
+  if (pendiente) reabrirRegistro(pendiente);
+}
+
+// lo quita de los que esperan: ahora esta en su ventana
+function sacarAMedias(cual) {
+  if (!estado.lote) return null;
+  const pendientes = productosAMedias(estado.lote);
   estado.lote.pendiente = null;
-  reabrirRegistro(pendiente);
+  estado.lote.pendientes = pendientes.filter((_, i) => i !== cual);
+  return pendientes[cual] ?? null;
+}
+
+// la misma lista abierta en dos pestañas: si en la otra se guardo, aqui ya no se puede volver a guardar
+// (entraria el doble); si alla cambio, aqui se ve igual
+let guardandoLote = false;
+function alCambiarEnOtraPestana(e) {
+  if (!usuario.id || e.key !== claveRegistro() || !estado.lote || guardandoLote) return;
+  const loteDe = texto => {
+    try {
+      return JSON.parse(texto ?? 'null')?.lote ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const { clave } = estado.lote;
+  const nuevo = loteDe(e.newValue);
+  if (!clave) return;
+  if (nuevo?.clave === clave) {
+    estado.lote = nuevo;
+    siguienteItem = Math.max(siguienteItem, ...nuevo.items.map(x => Number(x.id) + 1 || 0));
+    // la fila que se estaba editando pudo quitarse alla
+    if (estado.modal?.tipo === 'lote-item' && !nuevo.items.some(x => x.id === estado.modal.itemId)) estado.modal = null;
+    anotarRegistroLeido();
+    refrescar();
+  } else if (!nuevo && loteDe(e.oldValue)?.clave === clave) {
+    estado.lote = null;
+    registroPropio = false;
+    ultimoRegistro = '';
+    if (/^lote-|^producto$/.test(estado.modal?.tipo ?? '')) estado.modal = null;
+    mostrarToast('Esa lista ya se guardó o se descartó en otra pestaña');
+  }
 }
 
 let registroPendiente = null;
@@ -437,7 +501,9 @@ function leerRegistro() {
 
 function retomarRegistro({ alEntrar = true } = {}) {
   const guardado = leerRegistro();
+  registroLeido = true;
   if (!guardado) return;
+  registroPropio = true;
   const { lote, abierta } = guardado;
   if (estado.lote?.items.length) {
     if (!alEntrar && abierta && !estado.modal) reabrirRegistro(abierta);
@@ -446,11 +512,13 @@ function retomarRegistro({ alEntrar = true } = {}) {
   for (const x of lote.items) if (!['Ingreso', 'Salida'].includes(x.tipo)) x.tipo = lote.tipo;
   estado.lote = lote;
   siguienteItem = Math.max(siguienteItem, ...lote.items.map(x => Number(x.id) + 1 || 0));
-  if (!alEntrar && !abierta) return refrescar();
+  if (!alEntrar && !abierta) {
+    anotarRegistroLeido();
+    return refrescar();
+  }
   if (typeof lote.seccion === 'string' && lote.seccion !== estado.seccion && seccionesConRegistro().includes(lote.seccion)) irA(lote.seccion);
-  const pendiente = lote.pendiente;
-  lote.pendiente = null;
-  reabrirRegistro(abierta ?? pendiente);
+  reabrirRegistro(abierta ?? sacarAMedias(0));
+  anotarRegistroLeido();
   if (alEntrar) mostrarToast('Seguimos con el registro que dejaste a medias');
 }
 
@@ -464,7 +532,7 @@ function reabrirRegistro(abierta) {
     estado.modal = null;
     return abrirModal({
       tipo: 'producto', categoria: abierta.categoria, itemId: abierta.itemId, nombre: abierta.nombre, codigoBarras: abierta.codigoBarras,
-      presentacion: abierta.presentacion, borrador: abierta.borrador, borradorFila: abierta.borradorFila, volver: alVolver, alCerrar: cerrarLote,
+      presentacion: abierta.presentacion, borrador: abierta.borrador, borradorFila: abierta.borradorFila, areaFija: abierta.areaFija === true, volver: alVolver, alCerrar: cerrarLote,
     });
   }
   if (estado.lote.items.length) abrirLista();
@@ -491,7 +559,7 @@ function guardarVista() {
       proveedoresFiltros: estado.proveedoresFiltros,
       compradoresFiltros: estado.compradoresFiltros,
       usuarios: estado.usuarios,
-      alertasOrden: estado.alertasOrden,
+      alertasArea: estado.alertasArea,
       grafico: estado.grafico,
       lote: estado.lote,
       scroll: window.scrollY,
@@ -523,9 +591,10 @@ function leerVista() {
   if (!vista || !mismoId(vista.usuarioId, usuario.id)) return null;
 
   if (typeof vista.seccion === 'string') estado.seccion = vista.seccion;
+  if (inventarios.some(i => i.categoria === vista.alertasArea)) estado.alertasArea = vista.alertasArea;
   if (typeof vista.filtro === 'string') estado.filtro = vista.filtro;
   if (typeof vista.busqueda === 'string') estado.busqueda = limpiarTexto(vista.busqueda).slice(0, largos.busqueda);
-  for (const grupo of ['historialFiltros', 'donadoresFiltros', 'inventarioFiltros', 'merchFiltros', 'proveedoresFiltros', 'compradoresFiltros', 'usuarios', 'alertasOrden', 'grafico']) {
+  for (const grupo of ['historialFiltros', 'donadoresFiltros', 'inventarioFiltros', 'merchFiltros', 'proveedoresFiltros', 'compradoresFiltros', 'usuarios', 'grafico']) {
     estado[grupo] = mezclar(estado[grupo], vista[grupo]);
   }
   if (vista.lote && ['Ingreso', 'Salida'].includes(vista.lote.tipo) && Array.isArray(vista.lote.items)) {
@@ -597,10 +666,12 @@ export async function iniciarSesion(v) {
 }
 
 function entrar(cuenta) {
-  Object.assign(usuario, { id: cuenta.id, nombre: cuenta.nombre, rol: cuenta.rol, iniciales: iniciales(cuenta.nombre) });
+  Object.assign(usuario, { id: cuenta.id, nombre: nombrePersona(cuenta.nombre), rol: cuenta.rol, iniciales: iniciales(cuenta.nombre) });
   guardarSesion(cuenta);
 
   estado.seccion = 'Inicio';
+  estado.alertasArea = 'Todas';
+  estado.alertasPrioridad = 'Alta';
   estado.filtro = 'Todos';
   estado.busqueda = '';
   estado.modal = null;
@@ -611,6 +682,9 @@ function entrar(cuenta) {
 export function salir() {
   clearTimeout(registroPendiente);
   guardarRegistro();
+  registroLeido = false;
+  registroPropio = false;
+  ultimoRegistro = '';
   // el siguiente que entre empieza en Inicio
   try {
     sessionStorage.removeItem(claveVista);
@@ -623,7 +697,6 @@ export function salir() {
   // no deja los datos del anterior a la vista del siguiente
   Object.assign(estado, { ...Object.fromEntries(inventarios.map(i => [i.lista, []])), residentes: [], historial: [], donadores: [], proveedores: [], compradores: [], cuentas: [], lote: null });
   estado.modal = null;
-  estado.menuUsuario = false;
   refrescar();
 }
 
@@ -677,7 +750,6 @@ export function buscar(texto) {
 const gruposFiltro = ['historialFiltros', 'donadoresFiltros', 'inventarioFiltros', 'merchFiltros', 'proveedoresFiltros', 'compradoresFiltros', 'usuarios'];
 const ordenesPermitidos = {
   usuarios: ['nombre', 'acceso', 'movimientos', 'agregado'],
-  alertasOrden: ['producto', 'categoria', 'alerta', 'prioridad'],
 };
 
 // otro clic en la misma columna invierte el orden
@@ -780,7 +852,7 @@ export function opcionesActividad() {
 }
 
 // niños de la lista y los agregados
-// en que salidas se pregunta para quien: Salud (la medicina de cada uno) y Ropería (opcional: la prenda que se le dio)
+// en que salidas se pregunta para quien: Salud (la medicina de cada uno) y Ropería (a dónde va la ropa)
 // Higiene y Limpieza no: son de uso de toda la casa
 export const llevaPara = categoria => categoria === 'Salud' || categoria === 'Ropería';
 
@@ -796,6 +868,50 @@ export function opcionesPara(categoria) {
 export function opcionesNinos() {
   const agregados = estado.historial.flatMap(ninosDe).filter(n => !ninos.includes(n));
   return [...ninos, ...[...new Set(agregados)].sort((a, b) => a.localeCompare(b))];
+}
+
+export function opcionesGrupo() {
+  return [...new Set([...casasSugeridas, ...estado.residentes.map(r => r.casa).filter(Boolean)])];
+}
+
+export function opcionesLugar() {
+  const usados = estado.historial.filter(f => f.destino === 'lugar' && f.lugar).map(f => f.lugar);
+  return [...new Set(['Cáritas', ...usados.sort((a, b) => a.localeCompare(b))])];
+}
+
+function leerDestino(v) {
+  const destino = v.destino ?? 'hogar';
+  if (!permitido(destino, ['hogar', 'grupo', 'ninos', 'lugar'])) falla('Elige a dónde va.', 'destino');
+  if (destino === 'grupo') {
+    if (!permitido(v.grupo ?? '', opcionesGrupo())) falla('Elige el grupo.', 'grupo');
+    return { destino, lugar: v.grupo, para: [] };
+  }
+  if (destino === 'lugar') {
+    if (v.lugar === 'otro') {
+      const nuevo = leer(v, 'lugar-otro', reglas.lugar);
+      return { destino, lugar: opcionesLugar().find(l => l.toLowerCase() === nuevo.toLowerCase()) ?? nuevo, para: [] };
+    }
+    if (!permitido(v.lugar ?? '', opcionesLugar())) falla('Elige el lugar.', 'lugar');
+    return { destino, lugar: v.lugar, para: [] };
+  }
+  if (destino === 'ninos') {
+    const para = leerPara(v, 'Ropería');
+    if (!para.length) falla('Elige para quién es.', 'para');
+    return { destino, lugar: '', para };
+  }
+  return { destino, lugar: '', para: [] };
+}
+
+function leerParaNino(v) {
+  const nino = typeof v.para === 'string' ? v.para : '';
+  if (!nino) return [];
+  if (!permitido(nino, opcionesPara('Ropería'))) falla('Elige el niño de la lista.', 'para');
+  return [nino];
+}
+
+function leerDestinoDe(categoria, esIngreso, v) {
+  if (categoria === 'Ropería') return esIngreso ? { destino: '', lugar: '', para: leerParaNino(v) } : leerDestino(v);
+  return { destino: '', lugar: '', para: llevaPara(categoria) && !esIngreso ? leerPara(v, categoria) : [] };
 }
 
 // ---------- productos parecidos ----------
@@ -1138,7 +1254,7 @@ export function revisarMovimiento(modal, v) {
 
   // vencimiento del lote nuevo
   const vence = tipo === 'Ingreso' && llevaVence(categoria) ? leerVencimiento(v) : null;
-  const para = llevaPara(categoria) && tipo === 'Salida' ? leerPara(v, categoria) : [];
+  const { destino, lugar, para } = leerDestinoDe(categoria, tipo === 'Ingreso', v);
 
   let donador = { nombre: '', nuevo: null };
   let actividad = '';
@@ -1148,7 +1264,7 @@ export function revisarMovimiento(modal, v) {
   }
 
   const plan = tipo === 'Salida' ? planDescuento(item, cantidad) : [];
-  return { cantidad, vence, plan, donador, actividad, para, observaciones, esSalud: categoria === 'Salud' };
+  return { cantidad, vence, plan, donador, actividad, para, destino, lugar, observaciones, esSalud: categoria === 'Salud' };
 }
 
 // paso 2: el servidor lo guarda con el stock de ese momento
@@ -1161,13 +1277,14 @@ export async function confirmarMovimiento(modal, datos) {
     proveedor: await personaDeMovimiento('proveedor', datos.merch.proveedor),
     comprador: await personaDeMovimiento('comprador', datos.merch.comprador),
   });
-  const fila = await enviarMovimiento(item, {
+  const filas = await enviarMovimientos(item, {
     tipo: tipo === 'Salida' ? 'salida' : 'ingreso', cantidad: datos.cantidad, vence: datos.vence ?? null,
-    donador, actividad: donador ? datos.actividad : '', para: datos.para, observaciones: datos.observaciones, ...merch,
+    donador, actividad: donador ? datos.actividad : '', para: datos.para, destino: datos.destino || undefined, lugar: datos.lugar, observaciones: datos.observaciones, ...merch,
   });
-  agregarAlHistorial(fila);
+  agregarAlHistorial(...filas);
   if (estado.modal === modal) estado.modal = null;
-  mostrarToast(`${tipo === 'Salida' ? 'Salida guardada' : 'Ingreso guardado'} · ${item.nombre}: quedan ${item.cantidad} ${item.unidad}`);
+  const guardado = filas.length > 1 ? `Pasó al ropero de ${datos.para[0].replace(/ \(.*\)$/, '')}` : tipo === 'Salida' ? 'Salida guardada' : 'Ingreso guardado';
+  mostrarToast(`${guardado} · ${item.nombre}: quedan ${item.cantidad} ${item.unidad}`);
 }
 
 // ---------- producto nuevo ----------
@@ -1771,16 +1888,21 @@ function cuentaPorId(id) {
 // quien no es admin no tiene la lista de cuentas: su cuenta se arma con lo de la sesion
 export function verActividad(id) {
   const esPropio = mismoId(id, usuario.id);
-  const cuenta = cuentaPorId(id) ?? (esPropio ? { id: usuario.id, nombre: usuario.nombre, usuario: leerSesion()?.usuario ?? '', rol: usuario.rol, activo: true, ultimoAcceso: null } : null);
+  const cuenta = esPropio ? miCuenta() : cuentaPorId(id);
   if (!cuenta) return;
   if (!esPropio && !esAdmin()) return;
   abrirModal({ tipo: 'panel-actividad', cuenta });
 }
 
+// la cuenta de quien entro; si la lista de cuentas no cargo, se arma con la sesion
+export function miCuenta() {
+  return cuentaPorId(usuario.id) ?? { id: usuario.id, nombre: usuario.nombre, usuario: leerSesion()?.usuario ?? '', rol: usuario.rol, activo: true, ultimoAcceso: null };
+}
+
 export async function guardarUsuario(v) {
   if (!esAdmin()) return;
 
-  const nombre = leer(v, 'cuenta-nombre', reglas.nombreCuenta);
+  const nombre = nombrePersona(leer(v, 'cuenta-nombre', reglas.nombreCuenta));
   const usuarioTexto = leer(v, 'cuenta-usuario', reglas.nombreUsuario);
   const clave = leerClaveNueva(v);
   const area = leerArea(v, 'cuenta-area');
@@ -1938,6 +2060,9 @@ export async function cambiarMiClave(v) {
 // el nombre de la cuenta no cambia (es el responsable del historial); el usuario si, desde el menu
 export const miUsuario = () => leerSesion()?.usuario ?? '';
 
+// quien no es admin no tiene la lista de cuentas: su area sale de la sesion
+export const miArea = () => cuentaPorId(usuario.id)?.area ?? leerSesion()?.area ?? '';
+
 export function abrirMiUsuario() {
   abrirModal({ tipo: 'mi-usuario' });
 }
@@ -1989,13 +2114,15 @@ export async function restablecerClave(modal, v) {
 async function refrescarMiCuenta() {
   const yo = await getMiCuentaAPI();
   const cambioRol = yo.rol !== usuario.rol;
-  // el usuario con el que entra pudo cambiarlo un admin: el menu muestra el nuevo
-  if (yo.usuario && yo.usuario !== miUsuario()) {
-    guardarSesion({ ...leerSesion(), usuario: yo.usuario });
+  // el usuario con el que entra y el area pudo cambiarlos un admin: Mi perfil muestra los nuevos
+  const sesion = leerSesion();
+  const suUsuario = yo.usuario || miUsuario();
+  if (suUsuario !== miUsuario() || (yo.area ?? '') !== (sesion?.area ?? '')) {
+    guardarSesion({ ...sesion, usuario: suUsuario, area: yo.area ?? '' });
     refrescar();
   }
-  if (!cambioRol && yo.nombre === usuario.nombre) return false;
-  Object.assign(usuario, { nombre: yo.nombre, rol: yo.rol, iniciales: iniciales(yo.nombre) });
+  if (!cambioRol && nombrePersona(yo.nombre) === usuario.nombre) return false;
+  Object.assign(usuario, { nombre: nombrePersona(yo.nombre), rol: yo.rol, iniciales: iniciales(yo.nombre) });
   guardarSesion({ ...leerSesion(), id: yo.id, nombre: yo.nombre, usuario: yo.usuario, rol: yo.rol });
   if (cambioRol && !esAdmin()) {
     // ya no puede ver las cuentas
@@ -2038,7 +2165,7 @@ let siguienteItem = 1;
 function nuevoItem(datos) {
   return {
     id: siguienteItem++, tipo: estado.lote?.tipo ?? 'Ingreso', origen: 'manual', categoria: null, productoId: null, productoNuevo: null, dudas: [], cantidad: null, vence: undefined,
-    donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], observaciones: '', dicho: '', nombreDicho: '', codigoBarras: '', avisos: {},
+    donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '', observaciones: '', dicho: '', nombreDicho: '', codigoBarras: '', avisos: {},
     ...merchVacioItem(),
     ...datos,
   };
@@ -2211,7 +2338,7 @@ export function descartarLote() {
 // cerrar con × o fuera de la ventana: la lista no se pierde, sigue en el boton "+"
 function cerrarLote() {
   estado.modal = null;
-  if (estado.lote?.items.length || estado.lote?.pendiente) mostrarToast('La lista quedó guardada: la encuentras en el botón +');
+  if (estado.lote?.items.length || productosAMedias(estado.lote).length) mostrarToast('La lista quedó guardada: la encuentras en el botón +');
   else {
     estado.lote = null;
     refrescar();
@@ -2227,7 +2354,7 @@ export function abrirBusqueda() {
   if (!estado.lote) return;
   const volver = () => {
     if (estado.lote?.items.length) return abrirLista();
-    if (!estado.lote?.pendiente) estado.lote = null;
+    if (!productosAMedias(estado.lote).length) estado.lote = null;
     abrirModal({ tipo: 'elegir', volver: null });
   };
   abrirModal({ tipo: 'lote-manual', volver, alCerrar: cerrarLote });
@@ -2459,7 +2586,7 @@ export function guardarItem(modal, v) {
       return { [tipo]: String(listaPersona(tipo).find(d => d.nombre === leido.nombre)?.id ?? ''), [`${tipo}Nuevo`]: null };
     };
     Object.assign(x, base, merchVacioItem(), {
-      vence: esIngreso ? m.vence : undefined, donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [],
+      vence: esIngreso ? m.vence : undefined, donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '',
       ...(esIngreso ? persona('proveedor') : persona('comprador')),
       costo: m.costo ?? null, costoMateriales: m.costoMateriales ?? null, taller: m.taller ?? '', loteCodigo: m.loteCodigo ?? '',
       precio: m.precio ?? null, igv: Boolean(m.igv), medioPago: m.medioPago ?? '', comprobanteTipo: m.comprobanteTipo, comprobanteNumero: m.comprobanteNumero,
@@ -2471,9 +2598,9 @@ export function guardarItem(modal, v) {
   // ropería: sin fecha (undefined: no se muestra "Sin fecha" en la lista)
   const vence = esIngreso && llevaVence(categoria) ? leerVencimiento(v) : undefined;
   const donador = esIngreso ? leerDonadorItem(v, x) : { donador: '', donadorNuevo: null, actividad: '' };
-  const para = !esIngreso && llevaPara(categoria) ? leerPara(v, categoria) : [];
+  const { destino, lugar, para } = leerDestinoDe(categoria, esIngreso, v);
 
-  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para, borrador: null });
+  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para, destino, lugar, borrador: null });
 
   abrirLista();
 }
@@ -2501,7 +2628,16 @@ export function revisarLote() {
 // las que el servidor rechaza (otra persona saco antes, ya no existe...) quedan en la lista con el motivo;
 // las demas se guardan igual
 export async function confirmarLote(modal) {
-  if (estado.modal !== modal || !estado.lote) return;
+  if (estado.modal !== modal || !estado.lote || guardandoLote) return;
+  guardandoLote = true;
+  try {
+    await guardarFilas(modal);
+  } finally {
+    guardandoLote = false;
+  }
+}
+
+async function guardarFilas(modal) {
   const lote = estado.lote;
   // donadores, proveedores, compradores y productos nuevos se crean una sola vez aunque esten en varias filas
   const donadoresNuevos = new Map();
@@ -2554,13 +2690,13 @@ export async function confirmarLote(modal) {
         donador = donadoresNuevos.get(clave);
       } else if (tipo === 'Ingreso') donador = donadorDeItem(x);
 
-      const fila = await enviarMovimiento(item, {
+      const filas = await enviarMovimientos(item, {
         tipo: tipo === 'Salida' ? 'salida' : 'ingreso', cantidad: x.cantidad, vence: x.vence ?? null,
-        donador, actividad: donador ? x.actividad : '', para: x.para, observaciones: x.observaciones, canal: x.origen, inicial: nuevo, ...merch,
+        donador, actividad: donador ? x.actividad : '', para: x.para, destino: x.destino || undefined, lugar: x.lugar, observaciones: x.observaciones, canal: x.origen, inicial: nuevo, ...merch,
         // la proxima vez el codigo ya se reconoce
         ...(x.codigoBarras && !productoPorCodigo(x.codigoBarras) && { codigo_barras: x.codigoBarras }),
       });
-      agregarAlHistorial(fila);
+      agregarAlHistorial(...filas);
       lote.items = lote.items.filter(o => o !== x);
     } catch (err) {
       if (!(err instanceof Invalido)) console.error('No se pudo guardar una fila:', err);
@@ -2583,8 +2719,9 @@ export async function confirmarLote(modal) {
 
   const productos = n => `${n} ${n === 1 ? 'producto' : 'productos'}`;
   if (!fallidas.length) {
-    const pendiente = estado.lote?.pendiente;
-    estado.lote = pendiente ? { tipo: estado.lote.tipo, items: [], seccion: estado.lote.seccion, pendiente } : null;
+    // los productos a medias siguen esperando
+    const pendientes = productosAMedias(lote);
+    estado.lote = pendientes.length ? { tipo: lote.tipo, items: [], seccion: lote.seccion, clave: lote.clave, pendientes } : null;
     if (estado.modal === modal) estado.modal = null;
     estado.filtro = 'Todos';
     const salidas = total - ingresos;
@@ -2680,7 +2817,7 @@ export async function cargarDatosDesdeDB({ silencioso = false, aplicar = () => t
         ...doc,
         id: doc._id || doc.id,
         _rev: doc._rev,
-        nombre: doc.nombre || '',
+        nombre: nombrePersona(doc.nombre),
         usuario: doc.usuario || doc.username || '',
         rol: doc.rol || 'Usuario',
         area: doc.area || '',

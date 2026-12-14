@@ -261,17 +261,26 @@ export function textoPara(fila) {
   return ninos.length > 1 ? ninos.slice(0, -1).join(', ') + ' y ' + ninos.at(-1) : ninos.join('');
 }
 
+export function textoDestino(fila) {
+  if (fila.destino === 'ropero') return 'Al ropero de ' + textoPara(fila);
+  if (fila.destino === 'lugar') return 'Donación a ' + fila.lugar;
+  if (fila.destino === 'grupo') return 'Para ' + fila.lugar;
+  if (fila.destino === 'hogar') return 'Para los niños del hogar';
+  return ninosDe(fila).length ? 'Para ' + textoPara(fila) : '';
+}
+
 // texto de la columna DETALLE
 export function textoDetalle(fila) {
   const extra = [fila.nota, fila.observaciones].filter(Boolean).map(t => ' · ' + t).join('');
   if (fila.categoria === 'Merchandising' && fila.movimiento !== 'Ajuste' && !fila.motivo) return detalleMerch(fila) + extra;
   if (fila.movimiento === 'Ajuste') return (fila.motivo || 'Ajuste') + extra;
   if (fila.movimiento === 'Ingreso') {
-    if (fila.donador) return fila.donador + (fila.actividad ? ' · ' + fila.actividad : '') + extra;
-    return (fila.inicial ? 'Registro inicial' : 'Compra del hogar') + extra;
+    const para = ninosDe(fila).length ? ' · para ' + textoPara(fila) : '';
+    if (fila.donador) return fila.donador + (fila.actividad ? ' · ' + fila.actividad : '') + para + extra;
+    return (fila.inicial ? 'Registro inicial' : 'Compra del hogar') + para + extra;
   }
   if (fila.motivo) return fila.motivo + extra;
-  if (ninosDe(fila).length) return 'Para ' + textoPara(fila) + extra;
+  if (textoDestino(fila)) return textoDestino(fila) + extra;
   const base = fila.categoria === 'Salud' ? 'Uso general' : '';
   return base ? base + extra : extra.slice(3);
 }
@@ -388,4 +397,13 @@ export function redondear(n) {
 
 export function fechaActual() {
   return textoFecha(new Date());
+}
+
+// nombre de una persona con mayuscula en cada palabra: "ana maría de la cruz" -> "Ana María de la Cruz"
+// (lo demas queda como se escribio; las mismas reglas estan en _nombre_persona del backend)
+const particulas = ['de', 'del', 'la', 'las', 'los', 'y'];
+export function nombrePersona(nombre) {
+  return String(nombre ?? '').trim().split(/\s+/)
+    .map((p, i) => (i > 0 && particulas.includes(p.toLowerCase()) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1)))
+    .join(' ');
 }

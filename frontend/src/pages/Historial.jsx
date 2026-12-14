@@ -5,6 +5,7 @@ import { verMovimiento, descargarExcelHistorial, cambiarFiltro } from '../accion
 import { nombreCategoria, nombresCategoria, colorCategoria, textoCambio, textoStock, textoDetalle, mediosPago } from '../logica/comunes.js';
 import { filtrarHistorial, opcionesDe, chipsHistorial, subcategoriasDe, subcategoriaDeFila, subcategoriasHistorial } from '../logica/historial.js';
 import { tiposMerch, ordenTipos, tipoDeMovimiento } from '../logica/merch.js';
+import { opcionesPorCasa } from '../logica/roperia.js';
 import { Encabezado, clasesMovimiento, usePaginacion, Paginacion } from '../components/Comunes.jsx';
 import { tamanosTabla } from '../logica/paginas.js';
 import { BotonFiltros, PanelFiltros, CampoSelect, CampoFecha, Chips, opcionesCon } from '../components/Filtros.jsx';
@@ -118,18 +119,18 @@ export function Historial() {
               <CampoSelect grupo="historialFiltros" campo="subcategoria" titulo="Subcategoría" opciones={opcionesCon('Todas', subcategoriasCategoria)} actual={f.subcategoria} />
             )}
             <CampoSelect grupo="historialFiltros" campo="responsable" titulo="Responsable" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'responsable'))} actual={f.responsable} />
-            <CampoSelect grupo="historialFiltros" campo="producto" titulo="Producto" opciones={opcionesCon('Todos', opcionesDe(paraProductos, 'insumo'))} actual={f.producto} />
-            {ninos.length > 0 && <CampoSelect grupo="historialFiltros" campo="para" titulo="Para (niño/a)" opciones={opcionesCon('Todos', ninos)} actual={f.para} />}
+            <CampoSelect grupo="historialFiltros" campo="producto" titulo="Producto" opciones={opcionesCon('Todos', opcionesDe(paraProductos, 'insumo'))} actual={f.producto} buscar="Buscar producto" />
+            {ninos.length > 0 && <CampoSelect grupo="historialFiltros" campo="para" titulo="Para (niño/a)" opciones={opcionesCon('Todos', ninos.some(n => / \(.+\)$/.test(n)) ? opcionesPorCasa(ninos) : ninos)} actual={f.para} buscar="Buscar niño" />}
             {f.categoria !== 'Merchandising' && (
               <>
-                <CampoSelect grupo="historialFiltros" campo="donador" titulo="Donador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'donador'))} actual={f.donador} />
-                <CampoSelect grupo="historialFiltros" campo="actividad" titulo="Actividad de donación" opciones={opcionesCon('Todas', opcionesDe(estado.historial, 'actividad'))} actual={f.actividad} />
+                <CampoSelect grupo="historialFiltros" campo="donador" titulo="Donador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'donador'))} actual={f.donador} buscar="Buscar donador" />
+                <CampoSelect grupo="historialFiltros" campo="actividad" titulo="Actividad de donación" opciones={opcionesCon('Todas', opcionesDe(estado.historial, 'actividad'))} actual={f.actividad} buscar="Buscar actividad" />
               </>
             )}
             {conMerch && !sinMerch && (
               <>
-                <CampoSelect grupo="historialFiltros" campo="proveedor" titulo="Proveedor" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'proveedor'))} actual={f.proveedor} />
-                <CampoSelect grupo="historialFiltros" campo="comprador" titulo="Comprador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'comprador'))} actual={f.comprador} />
+                <CampoSelect grupo="historialFiltros" campo="proveedor" titulo="Proveedor" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'proveedor'))} actual={f.proveedor} buscar="Buscar proveedor" />
+                <CampoSelect grupo="historialFiltros" campo="comprador" titulo="Comprador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'comprador'))} actual={f.comprador} buscar="Buscar comprador" />
                 <CampoSelect grupo="historialFiltros" campo="medioPago" titulo="Medio de pago" opciones={opcionesCon('Todos', mediosPago)} actual={f.medioPago} />
               </>
             )}

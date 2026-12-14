@@ -1,4 +1,4 @@
-import { diasParaVencer, diasHasta, nombreCategoria, inventarios } from './comunes.js';
+import { diasParaVencer, diasHasta, inventarios } from './comunes.js';
 import { lotesCon, lotesVencidos, cantidadVencida, disponible, estaVencido } from './lotes.js';
 
 // excedente = stock - consumo diario * dias que faltan para vencer
@@ -84,12 +84,11 @@ function alertasDe(lista, categoria) {
 }
 
 // todas las alertas ordenadas por prioridad
-// en Inicio va sin sobrestock porque tiene su recuadro
-export function calcularAlertas(estado, conSobrestock = true) {
+export function calcularAlertas(estado) {
   let filas = inventarios.flatMap(({ categoria, lista }) => alertasDe(estado[lista] ?? [], categoria));
 
   // el sobrestock reemplaza la fila de ese producto
-  const sobra = conSobrestock ? itemSobrestock(estado) : null;
+  const sobra = itemSobrestock(estado);
   if (sobra) {
     const detalle = `Vence en ${dias(diasParaVencer(sobra))} y sobrarían ${calcularExcedente(sobra)} ${sobra.unidad}`;
     const problema = { tipo: 'Sobrestock', detalle, corto: `sobrarían ${calcularExcedente(sobra)} ${sobra.unidad}`, prioridad: 'Alta' };
@@ -101,17 +100,3 @@ export function calcularAlertas(estado, conSobrestock = true) {
 
 const rangoTipo = f => tipos.findIndex(t => f.tipo.startsWith(t));
 const porPrioridad = (a, b) => orden.indexOf(a.prioridad) - orden.indexOf(b.prioridad) || rangoTipo(a) - rangoTipo(b);
-
-// orden de cada columna; si empatan, por prioridad
-const comparar = {
-  producto: (a, b) => a.item.nombre.localeCompare(b.item.nombre),
-  categoria: (a, b) => nombreCategoria(a.categoria).localeCompare(nombreCategoria(b.categoria)),
-  alerta: (a, b) => rangoTipo(a) - rangoTipo(b),
-  prioridad: porPrioridad,
-};
-
-export function ordenarAlertas(filas, { orden: columna, invertido }) {
-  const sentido = invertido ? -1 : 1;
-  return [...filas].sort((a, b) => sentido * comparar[columna](a, b) || porPrioridad(a, b));
-}
-

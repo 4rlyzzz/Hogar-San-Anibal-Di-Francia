@@ -10,16 +10,16 @@ import {
   descartarLote, problemasItem, productoDeItem, nombreItem, donadorDeItem, todosLosProductos, claveProducto, productoPorClave,
   opcionesActividad, abrirProducto, intentar, baseDe, categorias, personaDeItem, prepararDictado,
   tipoDeItem, esIngresoItem, ingresosDe, salidasDe, listaMezclada,
-  llevaPara, opcionesPara, llevaVence,
+  llevaPara, opcionesPara, opcionesGrupo, opcionesLugar, llevaVence,
 } from '../acciones.js';
-import { nombreCategoria, colorCategoria, textoPara, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
+import { nombreCategoria, colorCategoria, textoDestino, redondear, fechaActual, coincideNombre, textoPresentacion, disponible } from '../logica/comunes.js';
 import { CATEGORIA as MERCH, esMerch, textoMerch, textoTipo, soles, nombreMedio, totalVenta, llevaProveedor } from '../logica/merch.js';
 import { CamposIngresoMerch, CamposSalidaMerch, CampoVenceMerch, textoFilaMerch } from './Merch.jsx';
 import { fechaVence } from '../logica/lotes.js';
 import { tipoDictado, avisoPresentacionDictada } from '../logica/dictado.js';
 import { reconocedorNavegador, crearLector } from '../servicios/captura.js';
 import {
-  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones,
+  useFormulario, filtrarNumero, CampoNumero, Fondo, Cabecera, Botones, MensajeError, EnArea, CampoVencimiento, CampoDonador, CampoPara, CampoDestino, CampoParaNino, CampoObservaciones,
 } from './Formulario.jsx';
 
 
@@ -68,8 +68,9 @@ const enCategoria = (lista, categoria) => (categoria === 'Todos' ? lista : lista
 // ---------- 1a. buscar el producto ----------
 export function ModalLoteManual() {
   const [busqueda, setBusqueda] = useState('');
-  // desde la pagina de un inventario se empieza en esa pestaña
-  const [categoria, setCategoria] = useState(() => (categorias.includes(estado.seccion) ? estado.seccion : 'Todos'));
+  // desde la pagina de un inventario solo se busca ahi (sin pestañas), hasta tocar "Buscar en todas las áreas"
+  const [areaFija, setAreaFija] = useState(() => categorias.includes(estado.seccion));
+  const [categoria, setCategoria] = useState(() => (areaFija ? estado.seccion : 'Todos'));
   const encontrados = todosLosProductos().filter(({ item }) => !busqueda.trim() || coincideNombre(busqueda, item.nombre));
   const productos = enCategoria(encontrados, categoria);
   const esSalida = estado.lote.tipo === 'Salida';
@@ -77,7 +78,7 @@ export function ModalLoteManual() {
   return (
     <Fondo>
       <div className="modal" id="lote-manual">
-        <CabeceraLote subtitulo="Elige el producto" />
+        <CabeceraLote subtitulo={areaFija ? <EnArea categoria={categoria}>Elige el producto</EnArea> : 'Elige el producto'} />
         <div className="modal-cuerpo">
           <div className="lote-buscar-fila">
             <div className="buscador lote-buscador">
@@ -91,9 +92,9 @@ export function ModalLoteManual() {
               <IconoMicrofono /> <span className="lote-boton-texto">Hablar</span>
             </button>
           </div>
-          <PestanasCategoria valor={categoria} onCambiar={setCategoria} encontrados={encontrados} />
+          {!areaFija && <PestanasCategoria valor={categoria} onCambiar={setCategoria} encontrados={encontrados} />}
           <div className="lote-productos">
-            {productos.length === 0 && <p className="lote-vacio">{encontrados.length ? `No hay en ${nombresPestana[categoria]}: mira en las otras pestañas.` : 'No hay productos con ese nombre.'}</p>}
+            {productos.length === 0 && <p className="lote-vacio">{encontrados.length ? `No hay en ${nombresPestana[categoria]}: ${areaFija ? 'busca en todas las áreas' : 'mira en las otras pestañas'}.` : 'No hay productos con ese nombre.'}</p>}
             {productos.map(({ item, categoria }) => {
               const sinStock = esSalida && disponible(item) <= 0;
               return (
@@ -101,7 +102,7 @@ export function ModalLoteManual() {
                   <span className={`tarjeta-codigo ${colorCategoria(categoria)}`}>{item.codigo}</span>
                   <span>
                     <b>{item.nombre}</b>
-                    <small>{presentacion(item)} · {nombreCategoria(categoria)} · {sinStock ? 'sin stock para usar' : `${item.cantidad} ${item.unidad} en stock`}</small>
+                    <small>{presentacion(item)} · {areaFija ? '' : `${nombreCategoria(categoria)} · `}{sinStock ? 'sin stock para usar' : `${item.cantidad} ${item.unidad} en stock`}</small>
                   </span>
                   <span className="opcion-flecha">›</span>
                 </button>
@@ -109,9 +110,15 @@ export function ModalLoteManual() {
             })}
           </div>
           {!esSalida && (
-            <button type="button" className="btn-anadir" data-accion="crear-producto" onClick={() => abrirProducto(categoria !== 'Todos' ? categoria : categorias.includes(estado.seccion) ? estado.seccion : 'Alimentos', { nombre: busqueda.trim().slice(0, largos.nombreProducto) })}>
+            <button type="button" className="btn-anadir" data-accion="crear-producto" onClick={() => abrirProducto(categoria !== 'Todos' ? categoria : 'Alimentos', { nombre: busqueda.trim().slice(0, largos.nombreProducto), areaFija: categoria !== 'Todos' })}>
               + ¿No está? Crear producto nuevo
             </button>
+          )}
+          {areaFija && (
+            <button type="button" className="link lote-todas" data-accion="todas-las-areas" onClick={() => {
+              setAreaFija(false);
+              setCategoria('Todos');
+            }}>Buscar en todas las áreas</button>
           )}
         </div>
       </div>
@@ -676,7 +683,7 @@ function FilaLote({ x, tipo }) {
   if (tipo === 'Ingreso' && x.vence !== undefined && (!merch || x.vence)) detalles.push(x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha de vencimiento');
   if (merch && textoMerchFila(x, tipo)) detalles.push(textoMerchFila(x, tipo));
   else if (tipo === 'Ingreso' && !merch && textoDonador(x)) detalles.push(textoDonador(x));
-  if (x.para.length) detalles.push(`Para ${textoPara(x)}`);
+  if (textoDestino(x)) detalles.push(textoDestino(x));
   if (x.observaciones) detalles.push(x.observaciones);
   if (x.origen === 'voz' && producto) detalles.push(`Dijiste "${x.dicho}"`);
   if (x.origen === 'codigo') detalles.push(`Código ${x.codigoBarras}`);
@@ -787,7 +794,7 @@ function ConfirmarLote({ modal, onVolver }) {
   const detalle = (x, merch, esIngreso) => [
     esIngreso && x.vence !== undefined && (!merch || x.vence) ? (x.vence ? `Vence ${fechaVence(x.vence)}` : 'Sin fecha') : '',
     merch ? textoMerchFila(x, tipoDeItem(x)) : esIngreso ? textoDonador(x) : '',
-    x.para.length ? `Para ${textoPara(x)}` : '',
+    textoDestino(x),
     x.observaciones,
   ].filter(Boolean).join(' · ');
   const ventas = redondear(salidasDe(lote).reduce((s, x) => s + (x.precio != null && x.cantidad ? totalVenta(x.precio, x.cantidad, x.igv) : 0), 0));
@@ -859,7 +866,7 @@ function merchInicial(x) {
 function conBorrador(x, b, actividades) {
   const donador = donadorInicial(x, actividades);
   const merch = merchInicial(x);
-  if (!b) return { donador, merch, vence: x.vence, para: x.para, observaciones: x.observaciones };
+  if (!b) return { donador, merch, vence: x.vence, para: x.para, destino: x.destino, lugar: x.lugar, observaciones: x.observaciones };
   const texto = campo => (typeof b[campo] === 'string' ? b[campo] : undefined);
   const numero = campo => (texto(campo) ? Number(texto(campo).replace(',', '.')) : null);
   const persona = tipo => ({ valor: texto(tipo) ?? '', nombre: texto(`${tipo}-nombre`) ?? '', telefono: texto(`${tipo}-telefono`) ?? '' });
@@ -878,6 +885,8 @@ function conBorrador(x, b, actividades) {
     },
     vence: b['sin-vencimiento'] ? null : texto('vencimiento') || (x.vence ?? undefined),
     para,
+    destino: texto('destino') ?? '',
+    lugar: texto('destino') === 'grupo' ? texto('grupo') : texto('lugar') === 'otro' ? texto('lugar-otro') : texto('lugar'),
     observaciones: texto('observaciones') ?? '',
   };
 }
@@ -1063,7 +1072,9 @@ export function ModalLoteItem({ modal }) {
               <CampoDonador donadores={estado.donadores} actividades={actividades} inicial={inicial.donador} />
             </>
           )}
-          {!esIngreso && llevaPara(elegido?.categoria) && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={inicial.para} textos={elegido.categoria === 'Ropería' ? 'roperia' : 'salud'} />}
+          {!esIngreso && elegido?.categoria === 'Ropería' && <CampoDestino key={clave} ninos={opcionesPara('Ropería')} grupos={opcionesGrupo()} lugares={opcionesLugar()} inicial={inicial} />}
+          {esIngreso && elegido?.categoria === 'Ropería' && <CampoParaNino key={clave} ninos={opcionesPara('Ropería')} inicial={inicial.para[0] ?? ''} />}
+          {!esIngreso && llevaPara(elegido?.categoria) && elegido.categoria !== 'Ropería' && <CampoPara ninos={opcionesPara(elegido.categoria)} inicial={inicial.para} />}
           <CampoObservaciones ejemplo="Ej. una lata llegó abollada" inicial={inicial.observaciones} />
 
           <MensajeError texto={f.error} />

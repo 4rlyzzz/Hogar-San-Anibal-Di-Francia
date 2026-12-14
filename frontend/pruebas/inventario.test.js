@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { planDescuento, descontar, nuevoLote, colorLote, textoVenceLote, fechaVence } from '../src/logica/lotes.js';
 import { filtrarInventario, inventarioVacio, chipsInventario } from '../src/logica/inventario.js';
-import { problemasDe, calcularAlertas, ordenarAlertas } from '../src/logica/alertas.js';
+import { problemasDe, calcularAlertas } from '../src/logica/alertas.js';
 import { enDias, haceDias, lote, producto } from './ayuda.js';
 
 // ---------- lotes (deben comportarse igual que movimientos.py) ----------
@@ -99,5 +99,4 @@ test('alertas ordenadas por prioridad', () => {
   const filas = calcularAlertas(estado);
   assert.deepEqual(filas.map(f => f.item.nombre), ['Vencido', 'Alcohol', 'Cerca']);
   assert.equal(filas[1].categoria, 'Salud');
-  assert.deepEqual(ordenarAlertas(filas, { orden: 'producto', invertido: false }).map(f => f.item.nombre), ['Alcohol', 'Cerca', 'Vencido']);
 });

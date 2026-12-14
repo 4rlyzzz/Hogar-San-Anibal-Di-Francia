@@ -1,4 +1,4 @@
-import { momento, fechaLarga, meses, textoCambio, mismoId } from './comunes.js';
+import { momento, fechaLarga, meses, textoCambio, mismoId, nombrePersona } from './comunes.js';
 
 // color del punto segun lo que se hizo
 export const coloresActividad = { ingreso: 'verde', salida: 'naranja', ajuste: 'morado', donador: 'azul', usuario: 'azul', rol: 'gris', estado: 'rojo', clave: 'gris', area: 'gris' };
@@ -9,12 +9,14 @@ export const coloresActividad = { ingreso: 'verde', salida: 'naranja', ajuste: '
 export function movimientoDe(fila, cuenta) {
   if (mismoId(fila.usuario_id, cuenta.id)) return true;
   if (String(fila.usuario_id ?? '').startsWith('usuario:')) return false;
-  return [cuenta.nombre, cuenta.usuario].filter(Boolean).some(n => n === fila.responsable || n === fila.usuario_id);
+  // sin mirar mayusculas: el responsable se muestra con mayuscula y el usuario va en minusculas
+  const igual = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+  return [cuenta.nombre, cuenta.usuario].filter(Boolean).some(n => igual(n, fila.responsable) || igual(n, fila.usuario_id));
 }
 
 // lo agrego esa cuenta (donador o usuario): por su id, o por el nombre si no lo tiene
 function creadoPor(doc, cuenta) {
-  return doc.creadoPorId ? mismoId(doc.creadoPorId, cuenta.id) : doc.creadoPor === cuenta.nombre;
+  return doc.creadoPorId ? mismoId(doc.creadoPorId, cuenta.id) : nombrePersona(doc.creadoPor) === nombrePersona(cuenta.nombre);
 }
 
 // todo lo que hizo una cuenta, del mas nuevo al mas antiguo

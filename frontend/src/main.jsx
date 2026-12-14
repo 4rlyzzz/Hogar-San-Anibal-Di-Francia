@@ -7,7 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.jsx';
 import { estado } from './estado.js';
-import { iniciar, cerrarModal, cerrarFiltros, cambiar, mostrarToast } from './acciones.js';
+import { iniciar, cerrarModal, cerrarFiltros, mostrarToast } from './acciones.js';
 import { activarDeslizar } from './components/Deslizar.js';
 
 iniciar();
@@ -21,13 +21,12 @@ quitarPantallaCarga();
 // celular: deslizar hacia abajo cierra el panel
 activarDeslizar(hoja => (hoja.classList.contains('panel-filtros') ? cerrarFiltros() : cerrarModal()));
 
-// Escape vuelve a la ventana anterior (o la cierra), y cierra los filtros y el menu del usuario
+// Escape vuelve a la ventana anterior (o la cierra), y cierra los filtros
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (estado.modal?.volver) estado.modal.volver();
   else if (estado.modal) cerrarModal();
   if (estado.filtrosAbiertos) cerrarFiltros();
-  if (estado.menuUsuario) cambiar(x => (x.menuUsuario = false));
 });
 
 // fecha vacia: el "dd/mm/aaaa" lo dibuja el navegador como si ya estuviera escrito.

@@ -93,6 +93,10 @@ class CrearUsuarioTests(PruebaAPI):
         self.assertEqual(self.crear(area='lavandería').status_code, 201)
         self.assertEqual(self.couch.leer('usuario', 'usuario:lavanderia')['area'], 'Lavandería')
 
+    def test_el_nombre_va_con_mayusculas(self):
+        self.assertEqual(self.crear(nombre='arlyz valencia  de la cruz').status_code, 201)
+        self.assertEqual(self.couch.leer('usuario', 'usuario:lavanderia')['nombre'], 'Arlyz Valencia de la Cruz')
+
     def test_el_area_es_obligatoria(self):
         self.assertEqual(self.crear(area='').status_code, 400)
         self.assertEqual(self.crear(area=None).status_code, 400)
@@ -211,7 +215,7 @@ class EditarUsuarioTests(PruebaAPI):
         cuentas = {u['usuario']: u for u in self.couch.todos('usuario')}
         self.assertEqual(cuentas['cocina2']['_id'], 'usuario:cocina')
         self.assertNotEqual(cuentas['cocina']['_id'], 'usuario:cocina')
-        self.assertEqual(cuentas['cocina']['nombre'], 'Cocina nueva')
+        self.assertEqual(cuentas['cocina']['nombre'], 'Cocina Nueva')
 
     # ---------- area de la cuenta (Cocina, Secretaría...) ----------
     def test_cambiar_area_queda_registrado(self):

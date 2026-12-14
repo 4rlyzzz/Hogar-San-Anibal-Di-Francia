@@ -32,13 +32,13 @@ export function PanelFiltros({ grupo, resultados, children }) {
 }
 
 // opciones: [[valor, texto]]; solo se acepta un valor de la lista
-export function CampoSelect({ grupo, campo, titulo, opciones, actual }) {
+export function CampoSelect({ grupo, campo, titulo, opciones, actual, buscar }) {
   const valores = opciones.map(([valor]) => valor);
   const id = useId();
   return (
     <div className="campo-filtro">
       <span id={id}>{titulo}</span>
-      <Desplegable variante="filtro" data-campo={campo} aria-labelledby={id} opciones={opciones} valor={actual} onChange={v => cambiarFiltro(grupo, campo, v, valores)} />
+      <Desplegable variante="filtro" data-campo={campo} aria-labelledby={id} buscar={buscar} opciones={opciones} valor={actual} onChange={v => cambiarFiltro(grupo, campo, v, valores)} />
     </div>
   );
 }

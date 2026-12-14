@@ -1,5 +1,7 @@
 """Inventarios separados (Higiene, Limpieza, Ropería) y la pestaña Tallas de Ropería."""
-from api import categorias
+from unittest import mock
+
+from api import categorias, movimientos
 
 from .base import PruebaAPI
 
@@ -174,3 +176,95 @@ class RoperiaUnirYParaTests(PruebaAPI):
         r = self.client.post('/api/movimientos/', {'tipo': 'salida', 'producto_id': doc_id, 'cantidad': 1, 'para': [nombre]}, format='json')
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(r.data['movimiento']['para'], [nombre])
+
+
+class RoperiaDestinoTests(PruebaAPI):
+    def setUp(self):
+        super().setUp()
+        self.entrar_como(self.admin)
+        r = self.client.post('/api/inventario/', {'categoria': 'Ropería', 'stock_minimo': 0, 'prenda': 'polo', 'talla': 'L'}, format='json')
+        self.polo = r.data['id']
+        self.mover('ingreso', cantidad=12)
+
+    def mover(self, tipo, **datos):
+        return self.client.post('/api/movimientos/', {'tipo': tipo, 'producto_id': self.polo, **datos}, format='json')
+
+    def stock(self):
+        return self.couch.leer('producto', self.polo)['cantidad']
+
+    def test_salida_a_otro_lugar(self):
+        r = self.mover('salida', cantidad=8, destino='lugar', lugar='Cáritas', para=['Mateo'])
+        self.assertEqual(r.status_code, 201, r.data)
+        mov = r.data['movimiento']
+        self.assertEqual((mov['destino'], mov['lugar'], mov['para']), ('lugar', 'Cáritas', []))
+        self.assertEqual(self.stock(), 4)
+
+    def test_salida_a_un_grupo(self):
+        mov = self.mover('salida', cantidad=5, destino='grupo', lugar='Josefinos').data['movimiento']
+        self.assertEqual((mov['destino'], mov['lugar']), ('grupo', 'Josefinos'))
+
+    def test_salida_a_ninos_y_al_hogar(self):
+        mov = self.mover('salida', cantidad=2, destino='ninos', para=['Mateo (Franciscos)', 'Bruno (Franciscos)']).data['movimiento']
+        self.assertEqual((mov['destino'], mov['lugar'], mov['para']), ('ninos', '', ['Mateo (Franciscos)', 'Bruno (Franciscos)']))
+        mov = self.mover('salida', cantidad=1, destino='hogar', lugar='Cáritas').data['movimiento']
+        self.assertEqual((mov['destino'], mov['lugar'], mov['para']), ('hogar', '', []))
+
+    def test_sin_destino_se_deduce_de_para(self):
+        self.assertEqual(self.mover('salida', cantidad=1).data['movimiento']['destino'], 'hogar')
+        self.assertEqual(self.mover('salida', cantidad=1, para=['Mateo']).data['movimiento']['destino'], 'ninos')
+
+    def test_destino_incompleto_no_cambia_el_stock(self):
+        for datos, texto in (({'destino': 'grupo'}, 'grupo'), ({'destino': 'lugar', 'lugar': '  '}, 'lugar'),
+                             ({'destino': 'ninos'}, 'para quién'), ({'destino': 'cielo'}, 'a dónde')):
+            r = self.mover('salida', cantidad=1, **datos)
+            self.assertEqual(r.status_code, 400, datos)
+            self.assertIn(texto, r.data['error'])
+        self.assertEqual(self.stock(), 12)
+
+    def test_otras_categorias_no_guardan_destino(self):
+        self.crear_producto('Paracetamol', categoria='salud', unidad='cajas', cantidad=5, lotes=[self.lote(1, 5)])
+        r = self.client.post('/api/movimientos/', {'tipo': 'salida', 'producto_id': 'producto:salud:paracetamol', 'cantidad': 1,
+                                                   'destino': 'lugar', 'lugar': 'Cáritas', 'para': ['Mateo']}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertNotIn('destino', r.data['movimiento'])
+        self.assertEqual(r.data['movimiento']['para'], ['Mateo'])
+
+    def test_ingreso_para_un_nino_va_directo_a_su_ropero(self):
+        r = self.mover('ingreso', cantidad=3, donador='Familia Torres Medina', actividad='Padrino', para=['Mateo (Franciscos)', 'Bruno'])
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(self.stock(), 12)
+        ingreso, salida = r.data['movimientos']
+        self.assertEqual(r.data['movimiento'], ingreso)
+        self.assertEqual((ingreso['movimiento'], ingreso['cantidad'], ingreso['saldo'], ingreso['para']), ('Ingreso', 3, 15, ['Mateo (Franciscos)']))
+        self.assertEqual(ingreso['donador'], 'Familia Torres Medina')
+        self.assertEqual((salida['movimiento'], salida['cantidad'], salida['saldo']), ('Salida', 3, 12))
+        self.assertEqual((salida['destino'], salida['para']), ('ropero', ['Mateo (Franciscos)']))
+        self.assertEqual(len(self.couch.todos('movimiento')), 3)
+        self.assertLess(ingreso['creado'], salida['creado'])
+        lote = next(l for l in self.couch.leer('producto', self.polo)['lotes'] if l['id'] == ingreso['loteId'])
+        self.assertEqual(lote['quedan'], 0)
+        self.assertEqual(salida['lotes'][0]['id'], lote['id'])
+
+    def test_ingreso_para_un_nino_se_deshace_si_falla_la_salida(self):
+        original, llamadas = movimientos.create_document, []
+
+        def segunda_falla(doc):
+            llamadas.append(doc)
+            if len(llamadas) == 2:
+                return {'error': 'falla simulada'}, 500
+            return original(doc)
+
+        antes = self.couch.leer('producto', self.polo)
+        with mock.patch.object(movimientos, 'create_document', segunda_falla):
+            r = self.mover('ingreso', cantidad=3, para=['Mateo'])
+        self.assertEqual(r.status_code, 502)
+        despues = self.couch.leer('producto', self.polo)
+        self.assertEqual((despues['cantidad'], despues['lotes']), (antes['cantidad'], antes['lotes']))
+        self.assertEqual(len(self.couch.todos('movimiento')), 1)
+
+    def test_otras_categorias_ignoran_para_en_ingreso(self):
+        self.crear_producto('Arroz', unidad='kg')
+        r = self.client.post('/api/movimientos/', {'tipo': 'ingreso', 'producto_id': 'producto:alimentos:arroz', 'cantidad': 2, 'para': ['Mateo']}, format='json')
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data['movimientos'], [r.data['movimiento']])
+        self.assertEqual(r.data['movimiento']['para'], [])

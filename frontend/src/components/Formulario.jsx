@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { largos } from '../validacion.js';
 import { estado } from '../estado.js';
 import { cerrarModal, intentar, Invalido, anotarBorrador } from '../acciones.js';
-import { textoPresentacion } from '../logica/comunes.js';
+import { textoPresentacion, nombreCategoria, colorCategoria } from '../logica/comunes.js';
 import { textoMerch, textoTipo } from '../logica/merch.js';
+import { opcionesPorCasa } from '../logica/roperia.js';
 import { Desplegable } from './Desplegable.jsx';
 import { IconoOjo } from '../assets/iconos.jsx';
 
@@ -197,6 +198,11 @@ export function Cabecera({ codigo, color, titulo, subtitulo, onVolver }) {
   );
 }
 
+// "Ropería · Elige el producto": en que area se esta, con su color
+export function EnArea({ categoria, children }) {
+  return <><b className={`texto-${colorCategoria(categoria)}`}>{nombreCategoria(categoria)}</b> · {children}</>;
+}
+
 // abajo va solo la accion principal; "Cancelar" solo si arriba no hay flecha para volver
 // enviando: esperando al servidor
 export function Botones({ textoGuardar, enviando = false, clase = 'btn-verde', conCancelar = !estado.modal?.volver, desactivado = false }) {
@@ -262,7 +268,7 @@ export function CampoDonador({ donadores, actividades = [], inicial = {} }) {
     <>
       <div className="campo">
         <label htmlFor="donador">DONADOR</label>
-        <Desplegable id="donador" name="donador" opciones={opcionesDonador} valor={donador} onChange={setDonador} />
+        <Desplegable id="donador" name="donador" buscar="Buscar donador" opciones={opcionesDonador} valor={donador} onChange={setDonador} />
       </div>
 
       <div className="dos-columnas" id="nuevo-donador" hidden={donador !== 'nuevo'}>
@@ -279,7 +285,7 @@ export function CampoDonador({ donadores, actividades = [], inicial = {} }) {
       {/* solo si hay donador */}
       <div className="campo" id="campo-actividad" hidden={donador === ''}>
         <label htmlFor="actividad">ACTIVIDAD O MOTIVO</label>
-        <Desplegable id="actividad" name="actividad" opciones={opcionesActividad} valor={actividad} onChange={setActividad} />
+        <Desplegable id="actividad" name="actividad" buscar="Buscar actividad" opciones={opcionesActividad} valor={actividad} onChange={setActividad} />
         <input
           id="actividad-otra"
           name="actividad-otra"
@@ -320,6 +326,7 @@ export function CampoArea({ areas, inicial = '', autoFocus = false }) {
 const textosPara = {
   salud: { titulo: 'PARA QUIÉN', general: 'Uso general (no es para un niño en particular)', otro: '+ Otro niño/a…', otroCorto: 'otro niño/a', ayuda: 'Puedes elegir a varios niños.' },
   roperia: { titulo: 'PARA QUIÉN (OPCIONAL)', general: 'Sin indicar', otro: '+ Otra persona…', otroCorto: 'otra persona', ayuda: 'Puedes elegir a varias personas.' },
+  ninos: { titulo: 'PARA QUIÉN', general: 'Elige a quién', otro: '+ Otra persona…', otroCorto: 'otra persona', ayuda: 'Puedes elegir a varios niños.' },
 };
 
 export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
@@ -333,7 +340,8 @@ export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
     if (conOtro) otro.current.focus();
   }, [conOtro]);
 
-  const opciones = [['', t.general], ...ninos.map(n => [n, n]), ['otro', t.otro]];
+  const conCasa = textos !== 'salud';
+  const opciones = [['', t.general], ...(conCasa ? opcionesPorCasa(ninos) : ninos.map(n => [n, n])), ['otro', t.otro]];
   const mostrado = elegidos.length ? elegidos : [''];
 
   // elegir "uso general" quita a los niños, y elegir un niño quita "uso general"
@@ -349,6 +357,7 @@ export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
         id="para"
         name="para"
         multiple
+        buscar={conCasa ? 'Buscar niño' : 'Buscar nombre'}
         opciones={opciones}
         valor={mostrado}
         onChange={cambiar}
@@ -369,6 +378,65 @@ export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
         onInput={e => setNombreOtro(e.target.value)}
       />
       <small>{t.ayuda}</small>
+    </div>
+  );
+}
+
+const destinos = [['hogar', 'Niños del hogar'], ['grupo', 'Un grupo'], ['ninos', 'Niños específicos'], ['lugar', 'Otro lugar']];
+
+export function CampoDestino({ ninos = [], grupos = [], lugares = [], inicial = {} }) {
+  const [destino, setDestino] = useState(inicial.destino || (inicial.para?.length ? 'ninos' : 'hogar'));
+  const [grupo, setGrupo] = useState(inicial.destino === 'grupo' ? inicial.lugar ?? '' : '');
+  const lugarDeFuera = inicial.destino === 'lugar' && inicial.lugar && !lugares.includes(inicial.lugar) ? inicial.lugar : '';
+  const [lugar, setLugar] = useState(lugarDeFuera ? 'otro' : inicial.destino === 'lugar' ? inicial.lugar ?? '' : '');
+  const otro = useRef(null);
+  useEffect(() => {
+    if (lugar === 'otro') otro.current?.focus();
+  }, [lugar]);
+
+  return (
+    <>
+      <div className="campo">
+        <label id="destino-titulo">¿A DÓNDE VA?</label>
+        <div className="destinos" role="radiogroup" aria-labelledby="destino-titulo" id="destino">
+          {destinos.map(([valor, texto]) => (
+            <label key={valor} className={`destino ${destino === valor ? 'activo' : ''}`}>
+              <input type="radio" name="destino" value={valor} checked={destino === valor} onChange={() => setDestino(valor)} />
+              {texto}
+            </label>
+          ))}
+        </div>
+        {destino === 'hogar' && <small>Sale para los niños del hogar en general, sin nombres.</small>}
+      </div>
+      {destino === 'grupo' && (
+        <div className="campo">
+          <label htmlFor="grupo">GRUPO</label>
+          <Desplegable id="grupo" name="grupo" opciones={[['', 'Elige el grupo'], ...grupos.map(g => [g, g])]} valor={grupo} onChange={setGrupo} />
+        </div>
+      )}
+      {destino === 'ninos' && <CampoPara ninos={ninos} inicial={inicial.para ?? []} textos="ninos" />}
+      {destino === 'lugar' && (
+        <div className="campo">
+          <label htmlFor="lugar">LUGAR</label>
+          <Desplegable id="lugar" name="lugar" opciones={[['', 'Elige el lugar'], ...lugares.map(l => [l, l]), ['otro', '+ Otro lugar…']]} valor={lugar} onChange={setLugar} />
+          <input id="lugar-otro" name="lugar-otro" type="text" maxLength={largos.lugar} placeholder="Ej. Parroquia San José" hidden={lugar !== 'otro'} ref={otro} defaultValue={lugarDeFuera} />
+          <small>Si no está en la lista, elige “+ Otro lugar…” y escribe el nombre.</small>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function CampoParaNino({ ninos = [], inicial = '' }) {
+  const [nino, setNino] = useState(ninos.includes(inicial) ? inicial : '');
+  const corto = nino.replace(/ \(.*\)$/, '');
+  return (
+    <div className="campo">
+      <label htmlFor="para">¿ES PARA UN NIÑO EN ESPECIAL? (OPCIONAL)</label>
+      <Desplegable id="para" name="para" buscar="Buscar niño" opciones={[['', 'No, va a Ropería'], ...opcionesPorCasa(ninos)]} valor={nino} onChange={setNino} textoBoton={() => nino || 'No, va a Ropería'} />
+      {nino
+        ? <p className="ajuste-diferencia sobra aviso-ropero">Va directo al ropero de {corto}: la donación queda registrada, pero no se suma al stock de Ropería.</p>
+        : <small>Si un padrino la trae para un niño, elígelo aquí.</small>}
     </div>
   );
 }
