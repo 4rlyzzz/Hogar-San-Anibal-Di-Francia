@@ -38,7 +38,7 @@ export function nombreMerch(p) {
   // la presentacion ("caja 900 g") no va en el nombre: se muestra aparte. Solo se agrega si hay otro
   // con el mismo nombre y otra presentacion (nombreMerchDisponible), como en Alimentos y Salud
   if (p.tipoMerch === 'paneton') {
-    if (!base.toLowerCase().includes(limpio(p.marca).toLowerCase())) partes.push(limpio(p.marca));
+    if (limpio(p.marca) && !base.toLowerCase().includes(limpio(p.marca).toLowerCase())) partes.push(limpio(p.marca));
   } else if (p.tipoMerch === 'hogar' && p.variante) {
     partes.push(limpio(p.variante));
   } else if (p.tipoMerch === 'promocional' && p.subcategoria === 'prendas') {
@@ -59,16 +59,16 @@ export function precioSugerido(item, cantidad) {
   return Number(item.precio ?? 0);
 }
 
-export function totalVenta(precio, cantidad) {
-  return redondear(precio * cantidad);
-}
+export const IGV = 0.18;
+export const montoIgv = subtotal => redondear(subtotal * IGV);
 
-export function pideVence(item) {
-  return item.tipoMerch === 'paneton' || (item.tipoMerch === 'hogar' && item.subcategoria === 'alimentos' && Boolean(item.perecible));
+export function totalVenta(precio, cantidad, igv = false) {
+  const subtotal = redondear(precio * cantidad);
+  return igv ? redondear(subtotal + montoIgv(subtotal)) : subtotal;
 }
 
 export function puedeVence(item) {
-  return pideVence(item) || (item.tipoMerch === 'hogar' && item.subcategoria === 'alimentos');
+  return item.tipoMerch === 'paneton' || (item.tipoMerch === 'hogar' && item.subcategoria === 'alimentos');
 }
 
 export function llevaLote(item) {

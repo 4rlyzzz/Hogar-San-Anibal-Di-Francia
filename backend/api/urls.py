@@ -15,6 +15,8 @@ from .views import (
     UsuariosListCreateView,
     UsuarioDetailView,
     CambiarUsuarioView,
+    ResidentesListCreateView,
+    ResidenteDetailView,
 )
 
 urlpatterns = [
@@ -34,5 +36,7 @@ urlpatterns = [
     path('proveedores/', ProveedoresListCreateView.as_view(), name='proveedores-list-create'),
     path('compradores/', CompradoresListCreateView.as_view(), name='compradores-list-create'),
     path('usuarios/', UsuariosListCreateView.as_view(), name='usuarios-list-create'),
+    path('residentes/', ResidentesListCreateView.as_view(), name='residentes-list-create'),
+    path('residentes/<str:doc_id>/', ResidenteDetailView.as_view(), name='residente-detail'),
     path('usuarios/<str:doc_id>/', UsuarioDetailView.as_view(), name='usuario-detail'),
 ]

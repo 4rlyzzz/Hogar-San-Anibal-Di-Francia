@@ -8,6 +8,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from api import categorias
 from api.management.commands import datos_prueba as dp
 
 from .base import PruebaAPI
@@ -31,7 +32,8 @@ class DatosPruebaTests(PruebaAPI):
 
         productos = self.couch.todos('producto')
         por_categoria = Counter(p['categoria'] for p in productos)
-        self.assertEqual(por_categoria, {'alimentos': len(dp.ALIMENTOS), 'salud': len(dp.SALUD), 'merchandising': len(dp.MERCH)})
+        self.assertEqual(por_categoria, {'alimentos': len(dp.ALIMENTOS), 'salud': len(dp.SALUD), 'higiene': len(dp.HIGIENE),
+                                         'limpieza': len(dp.LIMPIEZA), 'roperia': len(dp.ROPERIA), 'merchandising': len(dp.MERCH)})
         # mas de 15 por categoria: se ven las paginas del inventario
         self.assertGreater(len(dp.ALIMENTOS), 15)
         self.assertGreater(len(dp.SALUD), 15)
@@ -39,9 +41,17 @@ class DatosPruebaTests(PruebaAPI):
         self.assertEqual(len(self.couch.todos('donador')), len(dp.DONADORES))
         self.assertEqual(len(self.couch.todos('proveedor')), len(dp.PROVEEDORES))
         self.assertEqual(len(self.couch.todos('comprador')), len(dp.COMPRADORES))
+        self.assertEqual(len(self.couch.todos('residente')), len(dp.RESIDENTES))
+        for p in productos:
+            if p['categoria'] in categorias.SUBCATEGORIAS:
+                self.assertIn(p.get('subcategoria'), categorias.SUBCATEGORIAS[p['categoria']], p['nombre'])
+        self.assertEqual(set(dp.SUBCATEGORIA) - {p['nombre'] for p in productos}, set())
+        # las prendas se llaman por su talla (asi Ropería > Tallas las encuentra)
+        self.assertIn('Polo talla M', {p['nombre'] for p in productos})
 
         movs = self.couch.todos('movimiento')
-        esperados = sum(len(m) for *_, m in dp.ALIMENTOS + dp.SALUD) + sum(len(m) for _, m in dp.MERCH)
+        esperados = (sum(len(m) for *_, m in dp.ALIMENTOS + dp.SALUD + dp.HIGIENE + dp.LIMPIEZA + dp.ROPERIA)
+                     + sum(len(m) for _, m in dp.MERCH))
         self.assertEqual(len(movs), esperados)
         self.assertEqual({m['tipo_movimiento'] for m in movs}, {'ingreso', 'salida', 'ajuste'})
         # los hace el equipo de prueba (cada uno en su area), repartidos en varias semanas

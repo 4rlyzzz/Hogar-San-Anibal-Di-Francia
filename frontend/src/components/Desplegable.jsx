@@ -21,6 +21,16 @@ export function Desplegable({ id, name, opciones, valor, valorInicial, onChange,
   const busqueda = useRef({ texto: '', hora: 0 });
   const idLista = useId();
 
+  const elegidoTexto = JSON.stringify(elegidos);
+  const primeraVez = useRef(true);
+  useEffect(() => {
+    if (primeraVez.current) {
+      primeraVez.current = false;
+      return;
+    }
+    boton.current?.dispatchEvent(new Event('input', { bubbles: true }));
+  }, [elegidoTexto]);
+
   const elegibles = opciones.map((o, i) => (o[0] === null ? null : i)).filter(i => i !== null);
   const textos = opciones.filter(([v]) => v !== null && elegidos.includes(v)).map(([, t]) => t);
 

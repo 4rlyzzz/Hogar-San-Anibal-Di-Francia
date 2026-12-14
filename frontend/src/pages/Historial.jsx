@@ -3,7 +3,7 @@ import { useEstado } from '../estado.js';
 import { IconoDescargar } from '../assets/iconos.jsx';
 import { verMovimiento, descargarExcelHistorial, cambiarFiltro } from '../acciones.js';
 import { nombreCategoria, nombresCategoria, colorCategoria, textoCambio, textoStock, textoDetalle, mediosPago } from '../logica/comunes.js';
-import { filtrarHistorial, opcionesDe, chipsHistorial, subcategoriasDe } from '../logica/historial.js';
+import { filtrarHistorial, opcionesDe, chipsHistorial, subcategoriasDe, subcategoriaDeFila, subcategoriasHistorial } from '../logica/historial.js';
 import { tiposMerch, ordenTipos, tipoDeMovimiento } from '../logica/merch.js';
 import { Encabezado, clasesMovimiento, usePaginacion, Paginacion } from '../components/Comunes.jsx';
 import { tamanosTabla } from '../logica/paginas.js';
@@ -43,12 +43,13 @@ export function Historial() {
     if (f.categoria !== 'Todos' && x.categoria !== f.categoria) return false;
     if (f.tipoMerch === 'Todos' && f.subcategoria === 'Todos') return true;
     const t = tipoDeMovimiento(x, estado.merch);
-    return (f.tipoMerch === 'Todos' || t.tipoMerch === f.tipoMerch) && (f.subcategoria === 'Todos' || t.subcategoria === f.subcategoria);
+    return (f.tipoMerch === 'Todos' || t.tipoMerch === f.tipoMerch) && (f.subcategoria === 'Todos' || subcategoriaDeFila(x, estado) === f.subcategoria);
   });
   const subcategorias = subcategoriasDe(f.tipoMerch);
+  const subcategoriasCategoria = subcategoriasHistorial(f.categoria);
   const chips = chipsHistorial(f);
-  // "para quien" solo en Salud
-  const ninos = ['Alimentos', 'Merchandising'].includes(f.categoria) ? [] : opcionesDe(estado.historial, 'para');
+  // "para quien" solo en Salud y Ropería
+  const ninos = ['Todos', 'Salud', 'Ropería'].includes(f.categoria) ? opcionesDe(estado.historial, 'para') : [];
   const conMerch = f.categoria === 'Merchandising' || (f.categoria === 'Todos' && estado.historial.some(x => x.categoria === 'Merchandising'));
   const sinMerch = f.categoria !== 'Todos' && f.categoria !== 'Merchandising';
   const abierto = estado.filtrosAbiertos === 'historialFiltros';
@@ -112,6 +113,9 @@ export function Historial() {
                   <CampoSelect grupo="historialFiltros" campo="subcategoria" titulo="Subcategoría" opciones={opcionesCon('Todas', subcategorias)} actual={f.subcategoria} />
                 )}
               </>
+            )}
+            {subcategoriasCategoria.length > 0 && (
+              <CampoSelect grupo="historialFiltros" campo="subcategoria" titulo="Subcategoría" opciones={opcionesCon('Todas', subcategoriasCategoria)} actual={f.subcategoria} />
             )}
             <CampoSelect grupo="historialFiltros" campo="responsable" titulo="Responsable" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'responsable'))} actual={f.responsable} />
             <CampoSelect grupo="historialFiltros" campo="producto" titulo="Producto" opciones={opcionesCon('Todos', opcionesDe(paraProductos, 'insumo'))} actual={f.producto} />

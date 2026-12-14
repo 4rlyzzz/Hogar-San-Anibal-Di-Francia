@@ -104,7 +104,7 @@ Antes: sube a GitHub la rama con estos cambios y en Railway conecta tu cuenta de
    Los cambios de configuración quedan **pendientes** hasta que pulses **Deploy / Apply changes** arriba en el lienzo: recién ahí se crea el dominio.
 5. **Settings → Deploy → Healthcheck Path:** `/api/salud/`
 6. Al arrancar, el backend corre `setup_couch` solo: crea las bases, el usuario `casa_app`, los permisos y los índices. Revisa en **Deploy Logs** que diga `CouchDB listo.`
-   Si la app ya estaba desplegada y una actualización trae bases nuevas (por ejemplo `casa_proveedores` y `casa_compradores` de Merchandising), el backend necesita `COUCHDB_ADMIN_PASSWORD` en el redeploy para crearlas. Si la quitaste (paso 3.5), vuelve a ponerla, haz redeploy y después quítala otra vez.
+   Si la app ya estaba desplegada y una actualización trae bases nuevas (por ejemplo `casa_proveedores` y `casa_compradores` de Merchandising, o `casa_residentes` de Ropería), el backend necesita `COUCHDB_ADMIN_PASSWORD` en el redeploy para crearlas. Si la quitaste (paso 3.5), vuelve a ponerla, haz redeploy y después quítala otra vez.
 
 ### 3.3 Frontend
 1. **New → GitHub Repo** (el mismo). Nombre: **`frontend`**. **Root Directory:** `frontend`

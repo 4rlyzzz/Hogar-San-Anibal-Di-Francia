@@ -1,4 +1,4 @@
-import { fechaDe, ninosDe, textoPara, mediosPago } from './comunes.js';
+import { fechaDe, ninosDe, textoPara, mediosPago, inventarios, inventarioDe, subcategorias as subcategoriasInventarios, nombreSubcategoria as nombreSubInventario } from './comunes.js';
 import { tipoDeMovimiento, tiposMerch } from './merch.js';
 
 export function filtrosHistorialVacios() {
@@ -13,7 +13,7 @@ export function filtrosHistorialVacios() {
 export function filtrarHistorial(estado) {
   const f = estado.historialFiltros;
   // incluye los nombres de productos unidos
-  const producto = [...estado.alimentos, ...estado.salud, ...(estado.merch ?? [])].find(p => p.nombre === f.producto);
+  const producto = inventarios.flatMap(i => estado[i.lista] ?? []).find(p => p.nombre === f.producto);
   const nombresProducto = [f.producto, ...(producto?.unidos || [])];
   const texto = estado.busqueda.toLowerCase();
   const desde = f.desde ? new Date(f.desde + 'T00:00:00') : null;
@@ -26,7 +26,7 @@ export function filtrarHistorial(estado) {
     if (f.tipoMerch !== 'Todos' || f.subcategoria !== 'Todos') {
       const t = tipoDeMovimiento(fila, estado.merch ?? []);
       if (f.tipoMerch !== 'Todos' && t.tipoMerch !== f.tipoMerch) return false;
-      if (f.subcategoria !== 'Todos' && t.subcategoria !== f.subcategoria) return false;
+      if (f.subcategoria !== 'Todos' && subcategoriaDeFila(fila, estado) !== f.subcategoria) return false;
     }
     if (f.responsable !== 'Todos' && fila.responsable !== f.responsable) return false;
     if (f.producto !== 'Todos' && !nombresProducto.includes(fila.insumo)) return false;
@@ -54,12 +54,29 @@ export function opcionesDe(filas, campo) {
   return [...new Set(filas.flatMap(f => f[campo] ?? []).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
+export function subcategoriaDeFila(fila, estado) {
+  if (fila.categoria === 'Merchandising') return tipoDeMovimiento(fila, estado.merch ?? []).subcategoria;
+  if (!subcategoriasInventarios[fila.categoria]) return null;
+  if (fila.subcategoria) return fila.subcategoria;
+  const lista = estado[inventarioDe(fila.categoria)?.lista] ?? [];
+  const p = lista.find(x => x.id === fila.producto_id) ?? lista.find(x => x.nombre === fila.insumo || x.unidos?.includes(fila.insumo));
+  return p?.subcategoria || 'sin';
+}
+
+export function subcategoriasHistorial(categoria) {
+  const subs = subcategoriasInventarios[categoria];
+  return subs ? [...subs, ['sin', 'Sin subcategoría']] : [];
+}
+
 export function subcategoriasDe(tipoMerch) {
   const lista = tipoMerch === 'Todos' ? Object.values(tiposMerch).flatMap(t => t.subcategorias) : tiposMerch[tipoMerch]?.subcategorias ?? [];
   return [...new Map(lista).entries()];
 }
 
-const nombreSubcategoria = sub => subcategoriasDe('Todos').find(([s]) => s === sub)?.[1] ?? sub;
+const nombreSubcategoria = (sub, categoria) => {
+  if (sub === 'sin') return 'Sin subcategoría';
+  return nombreSubInventario(categoria, sub) || subcategoriasDe('Todos').find(([s]) => s === sub)?.[1] || sub;
+};
 
 const plurales = { Ingreso: 'Ingresos', Salida: 'Salidas', Ajuste: 'Ajustes' };
 
@@ -75,7 +92,7 @@ export function chipsHistorial(f) {
   if (f.movimiento !== 'Todos') chips.push({ campo: 'movimiento', texto: plurales[f.movimiento] });
   if (f.categoria !== 'Todos') chips.push({ campo: 'categoria', texto: f.categoria });
   if (f.tipoMerch !== 'Todos') chips.push({ campo: 'tipoMerch', texto: tiposMerch[f.tipoMerch]?.nombre ?? f.tipoMerch });
-  if (f.subcategoria !== 'Todos') chips.push({ campo: 'subcategoria', texto: nombreSubcategoria(f.subcategoria) });
+  if (f.subcategoria !== 'Todos') chips.push({ campo: 'subcategoria', texto: nombreSubcategoria(f.subcategoria, f.categoria) });
   if (f.responsable !== 'Todos') chips.push({ campo: 'responsable', texto: f.responsable });
   if (f.producto !== 'Todos') chips.push({ campo: 'producto', texto: f.producto });
   if (f.para !== 'Todos') chips.push({ campo: 'para', texto: 'Para ' + f.para });

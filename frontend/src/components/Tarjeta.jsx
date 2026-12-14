@@ -19,12 +19,14 @@ export function Tarjeta({ item, categoria }) {
   }
   const colorVence = colorVencimiento(item);
   const merch = esMerch(categoria);
-  const etiqueta = merch && !puedeVence(item) ? { color: 'morado', texto: textoTipo(item).split(' · ')[0] } : { color: colorVence, texto: textoVencimiento(item) };
+  // la ropa no vence: en su lugar va la talla
+  let etiqueta = merch && !puedeVence(item) ? { color: 'morado', texto: textoTipo(item).split(' · ')[0] } : { color: colorVence, texto: textoVencimiento(item) };
+  if (item.prenda) etiqueta = { color: 'rosa', texto: `Talla ${item.talla}` };
 
   return (
     <div className="tarjeta">
       <div className="tarjeta-top">
-        <div className={`tarjeta-codigo ${merch && !puedeVence(item) ? 'morado' : colorVence}`}>{item.codigo}</div>
+        <div className={`tarjeta-codigo ${item.prenda ? 'rosa' : merch && !puedeVence(item) ? 'morado' : colorVence}`}>{item.codigo}</div>
         <div className="tarjeta-info">
           <span className="tarjeta-nombre">{item.nombre}</span>
           {/* siempre se ve en que viene: 'Bolsa x 1 kg' o 'Suelto, en sacos'; en merchandising, marca, talla... y el precio */}

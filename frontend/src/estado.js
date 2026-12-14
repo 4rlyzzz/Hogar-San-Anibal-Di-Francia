@@ -14,6 +14,8 @@ export const estado = {
   donadoresFiltros: { actividad: 'Todos', anio: 'Todos' },
   inventarioFiltros: inventarioVacio(),
   merchFiltros: merchVacio(),
+  // Ropería: pestaña elegida ('falta', 'prendas' o 'tallas') y casa de la pestaña Tallas
+  roperiaVista: { pestana: 'falta', casa: 'Todas' },
   proveedoresFiltros: personasVacio(),
   compradoresFiltros: personasVacio(),
   // panel de filtros abierto (o null)
@@ -30,7 +32,12 @@ export const estado = {
   // se llenan con los datos del backend al entrar
   alimentos: [],
   salud: [],
+  higiene: [],
+  limpieza: [],
+  roperia: [],
   merch: [],
+  // Ropería > Tallas: la talla de cada residente
+  residentes: [],
   historial: [],
   donadores: [],
   proveedores: [],
@@ -50,6 +57,8 @@ function suscribirse(oyente) {
   oyentes.add(oyente);
   return () => oyentes.delete(oyente);
 }
+
+export const alRefrescar = suscribirse;
 
 // los componentes que lo usan se vuelven a dibujar en cada refrescar()
 export function useEstado() {

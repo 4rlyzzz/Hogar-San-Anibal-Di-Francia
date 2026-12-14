@@ -2,18 +2,21 @@
 import { useEffect, useState } from 'react';
 import { usuario } from '../data/datos.js';
 import { largos, decimalesDe, cantidadDe } from '../validacion.js';
-import { IconoDonadores, IconoUsuarios, IconoIngreso, IconoSalida, IconoProveedores, IconoCompradores } from '../assets/iconos.jsx';
+import { IconoDonadores, IconoUsuarios, IconoIngreso, IconoSalida, IconoProveedores, IconoCompradores, IconoRoperia } from '../assets/iconos.jsx';
 import { estado } from '../estado.js';
 import {
-  abrirModal, abrirProducto, abrirUsuario, esAdmin, opcionesActividad, opcionesNinos, productosParecidos,
+  abrirModal, abrirProducto, abrirUsuario, esAdmin, opcionesActividad, productosParecidos,
   revisarMovimiento, confirmarMovimiento, guardarProducto, revisarAjuste, confirmarAjuste, guardarUnion, confirmarBaja,
-  guardarDonador, guardarUsuario, cambiarMiClave, restablecerClave, roles, empezarLote, abrirLista, usarExistente, nombreDisponible, envasesAlimentos, envasesSalud, medidasSuelto, medidasSueltoSalud, medidasAlimentos, medidasSalud, medidaEntera,
+  guardarDonador, guardarUsuario, cambiarMiClave, restablecerClave, roles, empezarLote, abrirLista, usarExistente, nombreDisponible, medidaEntera,
   categorias, abrirPersona, guardarMinimo, miUsuario, cambiarMiUsuario, opcionesArea, guardarArea, listaMezclada, tipoDeItem,
+  presentacionesDe, llevaPara, llevaVence, opcionesPara, guardarResidente, quitarResidente, seguirRegistro,
 } from '../acciones.js';
-import { esMerch, soles, totalVenta, nombreMedio, nombreComprobante, textoTipo, puedeVence, precioSugerido } from '../logica/merch.js';
+import { prendas, casasSugeridas, nombrePrenda, unidadPrenda, tiposPantalon, tiposCalzado } from '../logica/roperia.js';
+import { esMerch, soles, totalVenta, montoIgv, nombreMedio, nombreComprobante, textoTipo, puedeVence, precioSugerido } from '../logica/merch.js';
 import { CamposIngresoMerch, CamposSalidaMerch, CamposProductoMerch, CampoVenceMerch } from './Merch.jsx';
 import {
-  nombreCategoria, colorVencimiento, motivosAjuste, motivoCorreccion, stockAntes, textoPresentacion, envaseSingular, pluralizar, redondear, fechaActual, textoPara, formatoNombre,
+  nombreCategoria, colorCategoria, colorVencimiento, motivosAjuste, motivoCorreccion, stockAntes, textoPresentacion, envaseSingular, pluralizar, redondear, fechaActual, textoPara, formatoNombre,
+  subcategoriasInventario, ejemplosSubcategoria,
 } from '../logica/comunes.js';
 import { cantidadVencida, disponible, lotesVencidos, fechaLote, fechaVence } from '../logica/lotes.js';
 import { useFormulario, CampoNumero, CampoClave, CampoArea, Fondo, Cabecera, Botones, MensajeError, sobreProducto, CampoVencimiento, CampoDonador, CampoPara, CampoObservaciones, filtrarNumero } from './Formulario.jsx';
@@ -63,7 +66,6 @@ function Datos({ filas }) {
 export function ModalMovimiento({ modal }) {
   const { item, categoria, movimiento: tipo } = modal;
   const esIngreso = tipo === 'Ingreso';
-  const esSalud = categoria === 'Salud';
   const merch = esMerch(categoria);
   const decimales = decimalesDe(item.unidad);
   const f = useFormulario();
@@ -111,7 +113,7 @@ export function ModalMovimiento({ modal }) {
                 <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" autoFocus onAviso={f.setError} />
                 <small>En stock: {item.cantidad} {item.unidad}</small>
               </div>
-              <CampoVencimiento />
+              {llevaVence(categoria) && <CampoVencimiento />}
             </div>
           ) : (
             <div className="campo">
@@ -122,7 +124,7 @@ export function ModalMovimiento({ modal }) {
           )}
 
           {esIngreso && !merch && <CampoDonador donadores={estado.donadores} actividades={opcionesActividad()} />}
-          {esSalud && !esIngreso && <CampoPara ninos={opcionesNinos()} />}
+          {llevaPara(categoria) && !esIngreso && <CampoPara ninos={opcionesPara(categoria)} textos={categoria === 'Ropería' ? 'roperia' : 'salud'} />}
           <CampoObservaciones ejemplo={merch ? (esIngreso ? 'Ej. llegaron 2 cajas golpeadas' : 'Ej. vendido en la kermés') : esIngreso ? 'Ej. llegó en cajas abolladas, falta la boleta' : 'Ej. se usó para la fiesta del sábado'} />
 
           <MensajeError texto={f.error} />
@@ -150,13 +152,15 @@ function filasMerch(datos, esIngreso, item) {
     ['Vence', datos.vence ? fechaVence(datos.vence) : ''],
     ['Lote', m.loteCodigo],
     ['Proveedor', persona(m.proveedor)],
-    ['Costo unitario', m.costo != null ? soles(m.costo) : ''],
-    ['Costo total', m.costo != null ? soles(totalVenta(m.costo, datos.cantidad)) : ''],
+    ['Costo de compra c/u', m.costo != null ? soles(m.costo) : ''],
+    ['Costo de compra total', m.costo != null ? soles(totalVenta(m.costo, datos.cantidad)) : ''],
     ['Elaborado por', m.taller],
     ['Costo de materiales', m.costoMateriales != null ? soles(m.costoMateriales) : ''],
   ] : [
-    ['Precio unitario', soles(m.precio) + notaPrecio(m.precio, item, datos.cantidad)],
-    ['Total', soles(totalVenta(m.precio, datos.cantidad))],
+    ['Precio de venta c/u', soles(m.precio) + notaPrecio(m.precio, item, datos.cantidad)],
+    ['Subtotal', m.igv ? soles(totalVenta(m.precio, datos.cantidad)) : ''],
+    ['IGV (18%)', m.igv ? soles(montoIgv(totalVenta(m.precio, datos.cantidad))) : ''],
+    ['Total', soles(totalVenta(m.precio, datos.cantidad, m.igv))],
     ['Comprador', persona(m.comprador)],
     ['Medio de pago', nombreMedio(m.medioPago)],
   ]).concat([
@@ -222,12 +226,160 @@ function ConfirmarMovimiento({ modal, datos, onVolver }) {
 // solo se define el producto; cuanto entra, vence y donador se ponen en su fila de la lista
 export function ModalProducto({ modal }) {
   if (esMerch(modal.categoria)) return <ModalProductoMerch modal={modal} />;
+  if (modal.categoria === 'Ropería') return <ModalProductoPrenda modal={modal} />;
   return <ModalProductoInventario modal={modal} />;
+}
+
+// ejemplo del nombre de cada inventario
+const ejemplosNombre = { Salud: 'Ej. Ibuprofeno 400 mg', Higiene: 'Ej. Shampoo anticaspa', Limpieza: 'Ej. Lejía', Alimentos: 'Ej. Leche Evaporada Gloria' };
+
+// Ropería: la prenda y su talla (el nombre sale de ahi: "Polo talla M")
+function ModalProductoPrenda({ modal }) {
+  const f = useFormulario();
+  const b = modal.borrador ?? {};
+  const [prenda, setPrenda] = useState(() => (prendas.some(([p]) => p === b.prenda) ? b.prenda : ''));
+  const [talla, setTalla] = useState(b.talla ?? '');
+  const [detalle, setDetalle] = useState(b.detalle ?? '');
+  const previa = prenda && talla.trim() && (prenda !== 'otro' || detalle.trim()) ? nombrePrenda({ prenda, talla, detalle }) : '';
+  const existe = previa && estado.roperia.find(p => p.nombre.toLowerCase() === previa.toLowerCase());
+
+  return (
+    <Fondo>
+      <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
+        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo="Prenda nueva" subtitulo="Se guarda junto con el ingreso" />
+        <div className="modal-cuerpo">
+          <SelectorCategoria modal={modal} />
+
+          <div className="campo">
+            <label>PRENDA</label>
+            <div className="filtros selector-categoria" role="radiogroup" aria-label="Prenda">
+              {prendas.map(([valor, texto]) => (
+                <button key={valor} type="button" role="radio" aria-checked={valor === prenda} className={valor === prenda ? 'activo' : ''} id={valor === prendas[0][0] ? 'prenda' : undefined}
+                  data-accion="prenda" onClick={() => setPrenda(valor)}>{texto}</button>
+              ))}
+            </div>
+            <input type="hidden" name="prenda" value={prenda} />
+          </div>
+
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="talla">TALLA</label>
+              <input id="talla" name="talla" type="text" autoComplete="off" maxLength={largos.talla} placeholder={prenda === 'calzado' ? 'Ej. 40' : prenda === 'pantalon' ? 'Ej. 30' : 'Ej. M'} onInput={e => setTalla(e.target.value)} />
+            </div>
+            <div className="campo">
+              <label htmlFor="detalle">{prenda === 'otro' ? 'QUÉ PRENDA ES' : 'DETALLE (OPCIONAL)'}</label>
+              <input id="detalle" name="detalle" type="text" autoComplete="off" maxLength={largos.detallePrenda} placeholder={prenda === 'otro' ? 'Ej. Casaca' : 'Ej. buzo'} onInput={e => setDetalle(e.target.value)} />
+            </div>
+          </div>
+          {previa && <p className={existe ? 'aviso-nombre' : 'presentacion-previa'}>{existe ? `Ya existe "${existe.nombre}": elígelo en vez de crearlo.` : `Se guardará como "${previa}"`}</p>}
+
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="minimo">STOCK MÍNIMO{prenda ? ` (${unidadPrenda(prenda).toUpperCase()})` : ''}</label>
+              <CampoNumero id="minimo" decimales={0} placeholder="Ej. 2" onAviso={f.setError} />
+            </div>
+            <div className="campo">
+              <label htmlFor="codigo-barras">CÓDIGO DE BARRAS (OPCIONAL)</label>
+              <input id="codigo-barras" name="codigo-barras" type="text" inputMode="numeric" autoComplete="off" maxLength={largos.codigoBarras} defaultValue={modal.codigoBarras} placeholder="Ej. 7751271010016" />
+            </div>
+          </div>
+          <small className="ayuda-prenda">Cada talla es un producto distinto: así la pestaña <b>¿Qué falta?</b> sabe cuántas hay de cada una.</small>
+
+          <MensajeError texto={f.error} />
+        </div>
+        <Botones textoGuardar="Crear y seguir" enviando={f.enviando} />
+      </form>
+    </Fondo>
+  );
+}
+
+// Ropería > Tallas: agregar o cambiar la talla de alguien
+export function ModalResidente({ modal }) {
+  const f = useFormulario();
+  const r = estado.residentes.find(x => x.id === modal.residenteId);
+  const [confirmarQuitar, setConfirmarQuitar] = useState(false);
+  const [casa, setCasa] = useState(r?.casa ?? '');
+  // las casas del hogar (y la que ya tenia, si fuera otra de antes)
+  const casas = [...new Set([...casasSugeridas, ...(r?.casa ? [r.casa] : [])])];
+  const quitar = async () => {
+    try {
+      await quitarResidente(modal);
+    } catch (err) {
+      f.setError(err.message || 'No se pudo quitar: vuelve a intentarlo.');
+    }
+  };
+
+  return (
+    <Fondo>
+      <form className="modal" id="form-residente" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarResidente(modal, v))}>
+        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo={r ? r.nombre : 'Agregar a Tallas'} subtitulo={r ? `${r.casa} · cambiar tallas` : 'Su grupo y sus tallas'} />
+        <div className="modal-cuerpo">
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="nombre">NOMBRE DEL NIÑO</label>
+              <input id="nombre" name="nombre" type="text" autoComplete="off" maxLength={largos.nombreResidente} defaultValue={r?.nombre} autoFocus={!r} placeholder="Ej. Juan Pablo" />
+            </div>
+            <div className="campo">
+              <label htmlFor="casa">GRUPO</label>
+              <Desplegable id="casa" name="casa" valor={casa} onChange={setCasa} opciones={[['', 'Elige el grupo…'], ...casas.map(c => [c, c])]} />
+            </div>
+          </div>
+          <div className="campo">
+            <label htmlFor="polo">POLO (TALLA)</label>
+            <input id="polo" name="polo" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.polo} placeholder="Ej. M" />
+          </div>
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="pantalon">PANTALÓN (TALLA)</label>
+              <input id="pantalon" name="pantalon" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.pantalon} placeholder="Ej. 30" />
+            </div>
+            <div className="campo">
+              <label htmlFor="pantalon-tipo">TIPO (OPCIONAL)</label>
+              <input id="pantalon-tipo" name="pantalon-tipo" type="text" list="tipos-pantalon" autoComplete="off" maxLength={largos.tipoPrenda} defaultValue={r?.pantalonTipo} placeholder="Ej. buzo" />
+              <datalist id="tipos-pantalon">{tiposPantalon.map(t => <option key={t} value={t} />)}</datalist>
+            </div>
+          </div>
+          <div className="dos-columnas">
+            <div className="campo">
+              <label htmlFor="calzado">CALZADO (TALLA)</label>
+              <input id="calzado" name="calzado" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.calzado} placeholder="Ej. 40" />
+            </div>
+            <div className="campo">
+              <label htmlFor="calzado-tipo">TIPO (OPCIONAL)</label>
+              <input id="calzado-tipo" name="calzado-tipo" type="text" list="tipos-calzado" autoComplete="off" maxLength={largos.tipoPrenda} defaultValue={r?.calzadoTipo} placeholder="Ej. botines de caña alta" />
+              <datalist id="tipos-calzado">{tiposCalzado.map(t => <option key={t} value={t} />)}</datalist>
+            </div>
+          </div>
+          <small>Deja la talla vacía si no usa esa prenda (ej. calzado: no requiere).</small>
+          <div className="campo">
+            <label htmlFor="nota">NOTA (OPCIONAL)</label>
+            <input id="nota" name="nota" type="text" autoComplete="off" maxLength={largos.notaTalla} defaultValue={r?.nota} placeholder="Ej. prefiere overol" />
+          </div>
+
+          {r && esAdmin() && (confirmarQuitar
+            ? (
+              <div className="aviso-quitar">
+                <span>¿Quitar a {r.nombre} de Tallas?</span>
+                <button type="button" className="btn btn-blanco" onClick={() => setConfirmarQuitar(false)}>No</button>
+                <button type="button" className="btn btn-rojo" data-accion="quitar-talla" onClick={quitar}>Sí, quitar</button>
+              </div>
+            )
+            : <button type="button" className="link link-rojo" onClick={() => setConfirmarQuitar(true)}>Quitar de Tallas</button>)}
+
+          <MensajeError texto={f.error} />
+        </div>
+        <Botones textoGuardar={r ? 'Guardar tallas' : 'Agregar'} enviando={f.enviando} />
+      </form>
+    </Fondo>
+  );
 }
 
 function SelectorCategoria({ modal }) {
   // al cambiar de categoria se conserva de donde vino
-  const desde = { itemId: modal.itemId, nombre: modal.nombre, codigoBarras: modal.codigoBarras, presentacion: modal.presentacion, volver: modal.volver, alCerrar: modal.alCerrar };
+  const desde = {
+    itemId: modal.itemId, nombre: modal.nombre, codigoBarras: modal.codigoBarras, presentacion: modal.presentacion, volver: modal.volver, alCerrar: modal.alCerrar,
+    borrador: modal.borrador, borradorFila: modal.borradorFila,
+  };
   return (
     <div className="campo">
       <label>CATEGORÍA</label>
@@ -242,7 +394,8 @@ function SelectorCategoria({ modal }) {
 
 function ModalProductoMerch({ modal }) {
   const f = useFormulario();
-  const [parecidos, setParecidos] = useState(() => (modal.nombre ? productosParecidos(modal.nombre) : []));
+  const nombreInicial = modal.borrador?.nombre ?? modal.nombre;
+  const [parecidos, setParecidos] = useState(() => (nombreInicial ? productosParecidos(nombreInicial) : []));
   return (
     <Fondo>
       <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
@@ -266,17 +419,31 @@ function ModalProductoMerch({ modal }) {
 function ModalProductoInventario({ modal }) {
   const { categoria } = modal;
   const esSalud = categoria === 'Salud';
+  const { envases, medidas, sueltos } = presentacionesDe(categoria);
+  const subs = subcategoriasInventario(categoria);
   const f = useFormulario();
-  const [parecidos, setParecidos] = useState(() => (modal.nombre ? productosParecidos(modal.nombre) : []));
+  const b = modal.borrador ?? {};
+  const nombreInicial = b.nombre ?? modal.nombre ?? '';
+  const [parecidos, setParecidos] = useState(() => (nombreInicial ? productosParecidos(nombreInicial) : []));
   // lo que hace falta para mostrar u ocultar campos y la vista previa
   // presentacion: la que se dijo por voz ("bolsas de 10 L"), para empezar ya rellenado
   const dicha = modal.presentacion;
-  const medidas = esSalud ? medidasSalud : medidasAlimentos;
-  const [envase, setEnvase] = useState(() => ((esSalud ? envasesSalud : envasesAlimentos).includes(dicha?.unidad) ? dicha.unidad : ''));
-  const [medida, setMedida] = useState(() => (medidas.includes(dicha?.tamano?.medida) ? dicha.tamano.medida : medidas[0]));
-  const [envaseOtro, setEnvaseOtro] = useState('');
-  const [contenido, setContenido] = useState(dicha?.tamano ? String(dicha.tamano.valor) : '');
-  const [nombre, setNombre] = useState(modal.nombre ?? '');
+  const envasesValidos = ['otro', ...envases, ...sueltos.map(m => `suelto:${m}`)];
+  const [envase, setEnvase] = useState(() => {
+    if (envasesValidos.includes(b.envase)) return b.envase;
+    return envases.includes(dicha?.unidad) ? dicha.unidad : '';
+  });
+  const [medida, setMedida] = useState(() => {
+    if (medidas.includes(b.medida)) return b.medida;
+    return medidas.includes(dicha?.tamano?.medida) ? dicha.tamano.medida : medidas[0];
+  });
+  const [envaseOtro, setEnvaseOtro] = useState((b['envase-otro'] ?? '').trim());
+  const [contenido, setContenido] = useState(b['contenido-envase'] ?? (dicha?.tamano ? String(dicha.tamano.valor) : ''));
+  const [nombre, setNombre] = useState(nombreInicial);
+  const [subcategoria, setSubcategoria] = useState(() => {
+    const deLaPestana = estado.seccion === categoria ? estado.inventarioFiltros.subcategoria : null;
+    return [b.subcategoria, deLaPestana].find(v => subs.some(([s]) => s === v)) ?? '';
+  });
 
   const suelto = envase.startsWith('suelto:');
   // decimales segun lo elegido
@@ -323,7 +490,7 @@ function ModalProductoInventario({ modal }) {
   return (
     <Fondo>
       <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
-        <Cabecera codigo="+" color={esSalud ? 'azul' : 'verde'} titulo="Producto nuevo" subtitulo="Se guarda junto con el ingreso" />
+        <Cabecera codigo="+" color={colorCategoria(categoria)} titulo="Producto nuevo" subtitulo="Se guarda junto con el ingreso" />
 
         <div className="modal-cuerpo">
           <SelectorCategoria modal={modal} />
@@ -337,8 +504,8 @@ function ModalProductoInventario({ modal }) {
               maxLength={largos.nombreProducto}
               autoComplete="off"
               autoFocus
-              defaultValue={modal.nombre}
-              placeholder={esSalud ? 'Ej. Ibuprofeno 400 mg' : 'Ej. Leche Evaporada Gloria'}
+              defaultValue={nombreInicial}
+              placeholder={ejemplosNombre[categoria] ?? ejemplosNombre.Alimentos}
               onInput={e => {
                 setNombre(e.target.value);
                 setParecidos(productosParecidos(e.target.value));
@@ -346,6 +513,8 @@ function ModalProductoInventario({ modal }) {
             />
             <div id="coincidencias"><Coincidencias parecidos={parecidos} onElegir={(cat, id) => usarExistente(modal, cat, id)} /></div>
           </div>
+
+          {subs.length > 0 && <SelectorSubcategoria categoria={categoria} valor={subcategoria} onCambiar={setSubcategoria} />}
 
           {/* "caja de 10 tabletas", "lata de 400 g" o "suelto en kg" */}
           <div className="campo">
@@ -360,15 +529,15 @@ function ModalProductoInventario({ modal }) {
                 opciones={[
                   ['', 'en qué viene…'],
                   [null, 'Envase'],
-                  ...(esSalud ? envasesSalud : envasesAlimentos).map(e => [e, e]),
+                  ...envases.map(e => [e, e]),
                   ['otro', '+ otro envase…'],
                   [null, 'Suelto (a granel)'],
-                  ...(esSalud ? medidasSueltoSalud : medidasSuelto).map(m => [`suelto:${m}`, m]),
+                  ...sueltos.map(m => [`suelto:${m}`, m]),
                 ]}
               />
               <span className="fila-presentacion-de">de</span>
               <CampoNumero id="contenido-envase" decimales={decimalesContenido} placeholder={esSalud ? '10' : '400'} aria-label="Cuánto trae cada uno" defaultValue={dicha?.tamano?.valor ?? ''} onAviso={f.setError} onInput={e => setContenido(e.target.value)} />
-              <Desplegable id="medida" name="medida" aria-label="Medida" valor={medida} onChange={setMedida} opciones={(esSalud ? medidasSalud : medidasAlimentos).map(m => [m, m])} />
+              <Desplegable id="medida" name="medida" aria-label="Medida" valor={medida} onChange={setMedida} opciones={medidas.map(m => [m, m])} />
             </div>
             <input
               id="envase-otro"
@@ -402,6 +571,23 @@ function ModalProductoInventario({ modal }) {
         <Botones textoGuardar="Crear y seguir" enviando={f.enviando} />
       </form>
     </Fondo>
+  );
+}
+
+export function SelectorSubcategoria({ categoria, valor, onCambiar }) {
+  const subs = subcategoriasInventario(categoria);
+  return (
+    <div className="campo">
+      <label>SUBCATEGORÍA</label>
+      <div className="filtros selector-categoria selector-subcategoria" role="radiogroup" aria-label="Subcategoría">
+        {subs.map(([s, texto], i) => (
+          <button key={s} type="button" role="radio" aria-checked={s === valor} className={s === valor ? 'activo' : ''} id={i === 0 ? 'subcategoria' : undefined}
+            data-accion="subcategoria-producto" data-subcategoria={s} onClick={() => onCambiar(s)}>{texto}</button>
+        ))}
+      </div>
+      <input type="hidden" name="subcategoria" value={valor} />
+      <small>{valor ? ejemplosSubcategoria[valor] : 'Elige una'}</small>
+    </div>
   );
 }
 
@@ -612,7 +798,7 @@ export function ModalUnir({ modal }) {
               </p>
             </>
           ) : (
-            <p className="ajuste-diferencia">No hay otro producto en {nombreCategoria(categoria)} con la misma presentación ({sobreProducto(item)}).</p>
+            <p className="ajuste-diferencia">No hay otro producto en {nombreCategoria(categoria)} con la misma {item.prenda ? 'prenda y talla' : 'presentación'} ({sobreProducto(item)}).</p>
           )}
 
           <MensajeError texto={f.error} />
@@ -629,11 +815,14 @@ export function ModalUnir({ modal }) {
 export function ModalEditarMinimo({ modal }) {
   const { item, categoria } = modal;
   const f = useFormulario();
+  const conSubcategoria = subcategoriasInventario(categoria).length > 0;
+  const [subcategoria, setSubcategoria] = useState(item.subcategoria ?? '');
   return (
     <Fondo>
       <form className="modal" id="form-editar-minimo" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarMinimo(modal, v))}>
-        <Cabecera codigo={item.codigo} color={colorVencimiento(item)} titulo={item.nombre} subtitulo={`${nombreCategoria(categoria)} · Editar stock mínimo`} />
+        <Cabecera codigo={item.codigo} color={colorVencimiento(item)} titulo={item.nombre} subtitulo={`${nombreCategoria(categoria)} · ${conSubcategoria ? 'Editar datos' : 'Editar stock mínimo'}`} />
         <div className="modal-cuerpo">
+          {conSubcategoria && <SelectorSubcategoria categoria={categoria} valor={subcategoria} onCambiar={setSubcategoria} />}
           <div className="campo">
             <label htmlFor="minimo">STOCK MÍNIMO ({item.unidad.toUpperCase()})</label>
             <CampoNumero id="minimo" decimales={decimalesDe(item.unidad)} placeholder="Ej. 5" defaultValue={item.minimo ?? ''} autoFocus onAviso={f.setError} />
@@ -703,6 +892,11 @@ export function ModalElegir() {
     { accion: 'registrar-ingreso', color: 'verde', Icono: IconoIngreso, titulo: 'Registrar ingreso', detalle: 'Lo que entra: donaciones o compras. Si un producto es nuevo, lo creas ahí', abrir: () => empezarLote('Ingreso') },
     { accion: 'registrar-salida', color: 'naranja', Icono: IconoSalida, titulo: 'Registrar salida', detalle: 'Lo que se usa, se entrega o se vende', abrir: () => empezarLote('Salida') },
   ];
+  if (lote?.pendiente) {
+    const p = lote.pendiente;
+    const que = p.borrador?.nombre?.trim() || p.borrador?.talla?.trim() ? `"${(p.borrador.nombre || p.borrador.talla).trim()}"` : 'el producto nuevo';
+    registrar.unshift({ accion: 'seguir-registro', color: 'azul', Icono: IconoIngreso, titulo: 'Seguir con lo que dejaste', detalle: `Estabas creando ${que}`, abrir: seguirRegistro });
+  }
   // una lista que se cerro sin guardar
   if (lote?.items.length) {
     const n = lote.items.length;

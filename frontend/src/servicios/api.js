@@ -200,6 +200,27 @@ export const guardarCompradorAPI = async (comprador) => {
   return response.data;
 };
 
+// --- ROPERÍA > TALLAS ---
+export const getResidentesAPI = async () => {
+  const response = await api.get('residentes/');
+  return response.data;
+};
+
+export const crearResidenteAPI = async (residente) => {
+  const response = await api.post('residentes/', residente);
+  return response.data;
+};
+
+export const editarResidenteAPI = async (id, residente) => {
+  const response = await api.put(`residentes/${encodeURIComponent(id)}/`, residente);
+  return response.data;
+};
+
+export const borrarResidenteAPI = async (id, rev) => {
+  const response = await api.delete(`residentes/${encodeURIComponent(id)}/`, { params: { _rev: rev } });
+  return response.data;
+};
+
 // --- USUARIOS ---
 export const getUsuariosAPI = async () => {
   const response = await api.get('usuarios/');

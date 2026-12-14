@@ -94,10 +94,12 @@ export function TituloOrden({ texto, orden, filtros, grupo }) {
 // filtroActivo: Todos / Por vencer / Stock bajo (solo en Alimentos y Salud)
 // conteos: numero que va en cada boton de filtro
 // extra: lo que va al lado (boton Filtros)
-export function Encabezado({ titulo, contador, subtitulo, filtroActivo, conteos = {}, extra }) {
+// debajo: lo que va bajo el titulo (las pestañas de Ropería)
+// opcionesFiltro: Ropería no tiene "Por vencer" (la ropa no vence)
+export function Encabezado({ titulo, contador, subtitulo, filtroActivo, conteos = {}, extra, debajo, opcionesFiltro = ['Todos', 'Por vencer', 'Stock bajo'] }) {
   const filtros = filtroActivo && (
     <div className="filtros">
-      {['Todos', 'Por vencer', 'Stock bajo'].map(f => (
+      {opcionesFiltro.map(f => (
         <button key={f} className={f === filtroActivo ? 'activo' : ''} data-accion="filtro" onClick={() => cambiar(e => (e.filtro = f))}>
           {f}{conteos[f] ? <> <span className="filtro-numero">{conteos[f]}</span></> : null}
         </button>
@@ -110,6 +112,7 @@ export function Encabezado({ titulo, contador, subtitulo, filtroActivo, conteos 
       <div>
         <h1>{titulo}{contador != null && <> <span className="contador">{contador}</span></>}</h1>
         {subtitulo && <p>{subtitulo}</p>}
+        {debajo}
       </div>
       {extra ? <div className="encabezado-derecha">{filtros}{extra}</div> : filtros}
     </div>
