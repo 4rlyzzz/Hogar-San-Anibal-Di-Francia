@@ -15,7 +15,7 @@ import {
   subcategoriasInventario, nombreSubcategoria,
 } from '../logica/comunes.js';
 import { fechaVence } from '../logica/lotes.js';
-import { problemasDe, coloresPrioridad } from '../logica/alertas.js';
+import { problemasDe, riesgosSobrestock, coloresPrioridad } from '../logica/alertas.js';
 import { actividadesDe } from '../logica/donadores.js';
 import { actividadDe, coloresActividad, nombreDia } from '../logica/actividad.js';
 import { Fondo, BotonVolver } from './Formulario.jsx';
@@ -53,7 +53,7 @@ export function PastillasProblemas({ problemas }) {
 
 // ---------- detalle del producto ----------
 // nombre visible de cada campo
-const etiquetasProducto = { unidad: 'Se cuenta en', minimo: 'Stock mínimo', consumoDiario: 'Consumo diario', unidos: 'Se le unió', codigosBarras: 'Códigos de barras' };
+const etiquetasProducto = { unidad: 'Se cuenta en', minimo: 'Stock mínimo', unidos: 'Se le unió', codigosBarras: 'Códigos de barras' };
 // movimientos recientes que se muestran
 const ultimos = 8;
 
@@ -71,7 +71,7 @@ function DatosProducto({ item }) {
     .map(campo => [campo, item[campo]])
     .filter(([, valor]) => valor !== '' && valor != null && !(Array.isArray(valor) && !valor.length))
     .map(([campo, valor]) => {
-      const conUnidad = campo === 'minimo' || campo === 'consumoDiario' ? ` ${item.unidad}` : '';
+      const conUnidad = campo === 'minimo' ? ` ${item.unidad}` : '';
       return [campo, `${Array.isArray(valor) ? valor.join(', ') : valor}${conUnidad}`];
     });
 
@@ -115,11 +115,11 @@ function textoInventario(item, categoria) {
 }
 
 export function PanelProducto({ modal }) {
-  useEstado();
+  const estado = useEstado();
   const { item, categoria } = modal;
   const merch = esMerch(categoria);
   const estadoProducto = estadoStock(item);
-  const problemas = problemasDe(item);
+  const problemas = problemasDe(item, riesgosSobrestock(estado).find(r => r.categoria === categoria && mismoId(r.item.id, item.id)));
   const movimientos = movimientosDe(item, categoria);
 
   return (

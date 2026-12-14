@@ -20,13 +20,14 @@ export function BotonExcel({ hay, titulo, accion, descargar }) {
       data-accion={accion}
       disabled={!hay || creando}
       title={titulo}
+      aria-label={titulo}
       onClick={async () => {
         setCreando(true);
         await descargar();
         setCreando(false);
       }}
     >
-      <IconoDescargar /><span className="solo-desktop">Descargar</span> Excel
+      <IconoDescargar /><span className="btn-descargar-texto"><span className="solo-desktop">Descargar </span>Excel</span>
     </button>
   );
 }

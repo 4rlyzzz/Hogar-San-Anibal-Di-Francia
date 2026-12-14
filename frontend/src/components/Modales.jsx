@@ -280,14 +280,14 @@ function ModalProductoPrenda({ modal }) {
 
           {esOtro ? (
             <>
-              <div className="dos-columnas" key="otro">
+              <div className="dos-columnas etiqueta-larga" key="otro">
                 <div className="campo">
                   <label htmlFor="detalle">¿QUÉ COSA?</label>
                   <input id="detalle" name="detalle" type="text" autoComplete="off" autoFocus maxLength={largos.detallePrenda} placeholder="Ej. Frazada, toalla, medias" onInput={e => setDetalle(e.target.value)} />
                 </div>
                 <div className="campo">
-                  <label htmlFor="talla">TALLA O TAMAÑO</label>
-                  <input id="talla" name="talla" type="text" autoComplete="off" maxLength={largos.tamano} placeholder="Opcional. Ej. grande" onInput={e => setTalla(e.target.value)} />
+                  <label htmlFor="talla">TALLA O TAMAÑO (OPCIONAL)</label>
+                  <input id="talla" name="talla" type="text" autoComplete="off" maxLength={largos.tamano} placeholder="Ej. grande" onInput={e => setTalla(e.target.value)} />
                 </div>
               </div>
               <Coincidencias parecidos={parecidos} onElegir={(cat, id) => usarExistente(modal, cat, id)} />

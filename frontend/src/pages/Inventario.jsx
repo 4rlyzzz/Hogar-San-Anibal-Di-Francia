@@ -1,5 +1,5 @@
 import { useEstado } from '../estado.js';
-import { cambiar } from '../acciones.js';
+import { cambiar, movimientosDeInventario, descargarExcelInventario } from '../acciones.js';
 import { filtrarInsumos, porVencer, bajoMinimo, nombreCategoria, inventarioDe, subcategoriasInventario } from '../logica/comunes.js';
 import { filtrarInventario, chipsInventario, opcionesVence, opcionesLleva, opcionesStock, ordenesInventario, subcategoriaDe } from '../logica/inventario.js';
 import { Encabezado, SinResultados, usePaginacion, Paginacion } from '../components/Comunes.jsx';
@@ -7,6 +7,7 @@ import { tamanosTarjetas } from '../logica/paginas.js';
 import { BotonFiltros, Chips, PanelFiltros, CampoSelect, opcionesCon } from '../components/Filtros.jsx';
 import { Desplegable } from '../components/Desplegable.jsx';
 import { Tarjeta } from '../components/Tarjeta.jsx';
+import { BotonExcel } from './Historial.jsx';
 
 const elegirSubcategoria = valor => cambiar(e => (e.inventarioFiltros.subcategoria = valor));
 
@@ -55,6 +56,8 @@ export function Inventario({ categoria, pestanas }) {
   const subcategorias = opcionesSubcategoria(categoria, productos);
   const subcategoria = f.subcategoria ?? 'Todos';
   const pagina = usePaginacion('inventario', lista, tamanosTarjetas, JSON.stringify([categoria, f, estado.filtro, estado.busqueda]));
+  const subExcel = conSubcategorias ? subcategoria : 'Todos';
+  const movimientos = movimientosDeInventario(categoria, 'Todos', subExcel).cuantos;
 
   return (
     <div className="con-filtros con-filtros-inventario">
@@ -64,7 +67,10 @@ export function Inventario({ categoria, pestanas }) {
         filtroActivo={filtroActivo}
         opcionesFiltro={vence ? undefined : ['Todos', 'Stock bajo']}
         conteos={conteos}
-        extra={<BotonFiltros grupo="inventarioFiltros" activos={chips.length} abierto={abierto} />}
+        extra={<>
+          <BotonFiltros grupo="inventarioFiltros" activos={chips.length} abierto={abierto} />
+          <BotonExcel hay={movimientos > 0} titulo={`Descargar en Excel los ${movimientos} movimientos de ${nombreCategoria(categoria)}${subExcel === 'Todos' ? '' : ' de esta subcategoría'}`} accion="descargar-inventario" descargar={() => descargarExcelInventario(categoria, 'Todos', subExcel)} />
+        </>}
         debajo={pestanas}
         alLado={conSubcategorias && (
           <Desplegable variante="filtro" className="lista-encabezado" data-campo="subcategoria" aria-label="Subcategoría" opciones={subcategorias.map(([valor, texto, n]) => [valor, `${texto} (${n})`])} valor={subcategoria} onChange={elegirSubcategoria} />

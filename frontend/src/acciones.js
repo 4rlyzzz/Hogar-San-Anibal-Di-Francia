@@ -1926,12 +1926,25 @@ async function descargar(crear, aviso) {
 
 // descarga lo filtrado
 export function descargarExcelHistorial() {
-  const filas = filtrarHistorial(estado).map(f => ({
+  return descargarMovimientos(estado.historialFiltros, estado.busqueda);
+}
+
+export function movimientosDeInventario(categoria, tipoMerch = 'Todos', subcategoria = 'Todos') {
+  const historialFiltros = { ...filtrosHistorialVacios(), categoria, tipoMerch, subcategoria };
+  return { historialFiltros, cuantos: filtrarHistorial({ ...estado, historialFiltros, busqueda: '' }).length };
+}
+
+export function descargarExcelInventario(categoria, tipoMerch, subcategoria) {
+  return descargarMovimientos(movimientosDeInventario(categoria, tipoMerch, subcategoria).historialFiltros, '');
+}
+
+function descargarMovimientos(historialFiltros, busqueda) {
+  const filas = filtrarHistorial({ ...estado, historialFiltros, busqueda }).map(f => ({
     ...f,
     tipoTexto: f.categoria === MERCH ? textoTipoMovimiento(f, estado.merch) : nombreSubcategoria(f.categoria, subcategoriaDeFila(f, estado)),
   }));
   if (filas.length === 0) return Promise.resolve();
-  return descargar(() => descargarHistorial(filas, nombreArchivoHistorial(estado.historialFiltros)), `Excel descargado · ${filas.length} movimientos`);
+  return descargar(() => descargarHistorial(filas, nombreArchivoHistorial(historialFiltros)), `Excel descargado · ${filas.length} movimientos`);
 }
 
 // descarga la lista de donadores como se ve

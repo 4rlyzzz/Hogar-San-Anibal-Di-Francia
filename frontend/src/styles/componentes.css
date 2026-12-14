@@ -204,24 +204,24 @@
   gap: 13px;
 }
 
-.producto-foto {
-  width: 54px;
-  height: 54px;
-  flex-shrink: 0;
-  border-radius: 13px;
-  border: 1px solid #e5eae8;
-  background: repeating-linear-gradient(45deg, #f4f7f6 0 4px, #e6ece9 4px 7px);
-  display: grid;
-  place-items: center;
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  color: #8b9a95;
-}
-
 .producto-nombre {
   font-weight: 800;
   font-size: 16px;
   margin-bottom: 4px;
+}
+
+/* el nombre abre el producto */
+.producto-enlace {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.producto-enlace:hover {
+  text-decoration: underline;
 }
 
 .producto-meta {
@@ -231,6 +231,7 @@
 }
 
 .vencimiento {
+  flex-shrink: 0;
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -334,7 +335,8 @@
 .comparacion-barra .naranja-fuerte { background: #e07b28; }
 
 .comparacion-valor {
-  width: 56px;
+  min-width: 92px;
+  white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -354,6 +356,10 @@
   flex-direction: column;
   gap: 8px;
   padding: 0 16px 16px;
+}
+
+.alerta-otros {
+  align-self: flex-end;
 }
 
 .rotulo {
