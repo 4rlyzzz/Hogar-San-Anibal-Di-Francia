@@ -1,5 +1,5 @@
 // ventanas con formulario: ingreso o salida, producto nuevo, ajuste, unir, baja, donador y usuario
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usuario } from '../data/datos.js';
 import { largos, decimalesDe, cantidadDe } from '../validacion.js';
 import { IconoDonadores, IconoUsuarios, IconoIngreso, IconoSalida, IconoProveedores, IconoCompradores, IconoRoperia } from '../assets/iconos.jsx';
@@ -9,17 +9,17 @@ import {
   revisarMovimiento, confirmarMovimiento, guardarProducto, revisarAjuste, confirmarAjuste, guardarUnion, confirmarBaja,
   guardarDonador, guardarUsuario, cambiarMiClave, restablecerClave, roles, empezarLote, abrirLista, usarExistente, nombreDisponible, medidaEntera,
   categorias, abrirPersona, guardarMinimo, miUsuario, cambiarMiUsuario, opcionesArea, guardarArea, listaMezclada, tipoDeItem,
-  presentacionesDe, llevaPara, llevaVence, opcionesPara, opcionesGrupo, opcionesLugar, guardarResidente, quitarResidente, seguirRegistro, productosAMedias,
+  presentacionesDe, llevaPara, llevaVence, opcionesPara, opcionesGrupo, opcionesLugar, guardarResidente, quitarResidente, seguirRegistro, productosAMedias, nombreAMedias, descartarAMedias,
 } from '../acciones.js';
-import { prendas, casasSugeridas, nombrePrenda, unidadPrenda, tiposPantalon, tiposCalzado } from '../logica/roperia.js';
-import { esMerch, soles, totalVenta, montoIgv, nombreMedio, nombreComprobante, textoTipo, puedeVence, precioSugerido } from '../logica/merch.js';
+import { prendas, casasSugeridas, nombrePrenda, unidadPrenda, unidadesPrenda, vieneEnPares, tallaNormal, tiposDePrenda, tiposPolo, tiposPantalon, tiposCalzado } from '../logica/roperia.js';
+import { esMerch, soles, totalVenta, montoIgv, nombreMedio, nombreComprobante, textoTipo, puedeVence, precioSugerido, mayuscula } from '../logica/merch.js';
 import { CamposIngresoMerch, CamposSalidaMerch, CamposProductoMerch, CampoVenceMerch } from './Merch.jsx';
 import {
   nombreCategoria, colorCategoria, colorVencimiento, motivosAjuste, motivoCorreccion, stockAntes, textoPresentacion, envaseSingular, pluralizar, redondear, fechaActual, textoPara, textoDestino, formatoNombre,
   subcategoriasInventario, ejemplosSubcategoria,
 } from '../logica/comunes.js';
 import { cantidadVencida, disponible, lotesVencidos, fechaLote, fechaVence } from '../logica/lotes.js';
-import { useFormulario, CampoNumero, CampoClave, CampoArea, Fondo, Cabecera, Botones, MensajeError, EnArea, sobreProducto, CampoVencimiento, CampoDonador, CampoPara, CampoDestino, CampoParaNino, CampoObservaciones, filtrarNumero } from './Formulario.jsx';
+import { useFormulario, CampoNumero, CampoClave, CampoArea, Fondo, Cabecera, Botones, MensajeError, EnArea, sobreProducto, CampoVencimiento, CampoDonador, CampoPara, CampoDestino, CampoParaNino, AyudaCantidad, excede, CampoObservaciones, filtrarNumero } from './Formulario.jsx';
 import { Desplegable } from './Desplegable.jsx';
 import { MovimientosEntre } from './Comunes.jsx';
 import { LotesSalida } from './Lotes.jsx';
@@ -97,8 +97,8 @@ export function ModalMovimiento({ modal }) {
               <div className={esIngreso && puedeVence(item) ? 'dos-columnas' : ''}>
                 <div className="campo">
                   <label htmlFor="cantidad">CANTIDAD ({item.unidad.toUpperCase()})</label>
-                  <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" autoFocus onAviso={f.setError} onInput={e => setCantidad(e.target.value)} />
-                  <small>{esIngreso ? `En stock: ${item.cantidad} ${item.unidad}` : textoDisponible(item)}</small>
+                  <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" autoFocus onAviso={f.setError} onInput={e => setCantidad(e.target.value)} className={!esIngreso && excede(cantidad, disponible(item)) ? 'excede' : undefined} />
+                  {esIngreso ? <small>En stock: {item.cantidad} {item.unidad}</small> : <AyudaCantidad cantidad={cantidad} hay={disponible(item)} unidad={item.unidad}>{textoDisponible(item)}</AyudaCantidad>}
                 </div>
                 {esIngreso && <CampoVenceMerch item={item} />}
               </div>
@@ -117,19 +117,19 @@ export function ModalMovimiento({ modal }) {
             </div>
           ) : (
             <div className="campo">
-              <label htmlFor="cantidad">CANTIDAD</label>
-              <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" autoFocus onAviso={f.setError} />
-              <small>{textoDisponible(item)}</small>
+              <label htmlFor="cantidad">{categoria === 'Ropería' ? `CANTIDAD EN TOTAL (${item.unidad.toUpperCase()})` : 'CANTIDAD'}</label>
+              <CampoNumero id="cantidad" decimales={decimales} placeholder="Ej. 10" autoFocus onAviso={f.setError} onInput={e => setCantidad(e.target.value)} className={excede(cantidad, disponible(item)) ? 'excede' : undefined} />
+              <AyudaCantidad cantidad={cantidad} hay={disponible(item)} unidad={item.unidad}>{categoria === 'Ropería' ? `En stock: ${item.cantidad} ${item.unidad}` : textoDisponible(item)}</AyudaCantidad>
             </div>
           )}
 
           {esIngreso && !merch && <CampoDonador donadores={estado.donadores} actividades={opcionesActividad()} />}
-          {categoria === 'Ropería' && !esIngreso && <CampoDestino ninos={opcionesPara(categoria)} grupos={opcionesGrupo()} lugares={opcionesLugar()} />}
+          {categoria === 'Ropería' && !esIngreso && <CampoDestino ninos={opcionesPara(categoria)} grupos={opcionesGrupo()} lugares={opcionesLugar()} item={item} cantidad={cantidad} hay={disponible(item)} />}
           {categoria === 'Ropería' && esIngreso && <CampoParaNino ninos={opcionesPara(categoria)} />}
           {llevaPara(categoria) && categoria !== 'Ropería' && !esIngreso && <CampoPara ninos={opcionesPara(categoria)} />}
           <CampoObservaciones ejemplo={merch ? (esIngreso ? 'Ej. llegaron 2 cajas golpeadas' : 'Ej. vendido en la kermés') : esIngreso ? 'Ej. llegó en cajas abolladas, falta la boleta' : 'Ej. se usó para la fiesta del sábado'} />
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <Botones textoGuardar={esIngreso ? 'Revisar ingreso' : 'Revisar salida'} enviando={f.enviando} />
@@ -212,7 +212,7 @@ function ConfirmarMovimiento({ modal, datos, onVolver }) {
         {!esIngreso && !yaNoAlcanza && <LotesSalida plan={datos.plan} unidad={item.unidad} />}
 
         <Datos filas={filas} />
-        <MensajeError texto={f.error} />
+        <MensajeError f={f} />
       </div>
 
       {yaNoAlcanza ? (
@@ -244,59 +244,143 @@ function ModalProductoPrenda({ modal }) {
   const [prenda, setPrenda] = useState(() => (prendas.some(([p]) => p === b.prenda) ? b.prenda : ''));
   const [talla, setTalla] = useState(b.talla ?? '');
   const [detalle, setDetalle] = useState(b.detalle ?? '');
-  const previa = prenda && talla.trim() && (prenda !== 'otro' || detalle.trim()) ? nombrePrenda({ prenda, talla, detalle }) : '';
+  const esOtro = prenda === 'otro';
+  // mientras no la elija: "pares" si escribe medias o guantes
+  const [unidadElegida, setUnidadElegida] = useState(b.unidad ?? '');
+  const unidad = unidadPrenda(prenda, unidadElegida || (vieneEnPares(detalle) ? 'pares' : 'unidades'));
+  const previa = prenda && (esOtro ? detalle : talla).trim() ? nombrePrenda({ prenda, talla, detalle }) : '';
   // los mismos tipos que en Tallas: asi ¿Qué falta? los reconoce
-  const sugeridos = { pantalon: tiposPantalon, calzado: tiposCalzado }[prenda];
+  const sugeridos = tiposDePrenda[prenda] ?? [];
+  // en "Otro" se escribe libre: se avisa si ya hay algo parecido ("frazada" y "Frazada 2 plazas")
+  const parecidos = esOtro && detalle.trim().length > 2 ? productosParecidos(detalle).filter(p => p.categoria === 'Ropería') : [];
   const existe = previa && estado.roperia.find(p => p.nombre.toLowerCase() === previa.toLowerCase());
 
   return (
     <Fondo>
       <form className="modal" id="form-producto" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarProducto(modal, v))}>
-        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo="Prenda nueva" subtitulo={modal.areaFija ? <EnArea categoria={modal.categoria}>Se guarda con el ingreso</EnArea> : 'Se guarda junto con el ingreso'} />
+        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo="Nuevo en Ropería" subtitulo={modal.areaFija ? <EnArea categoria={modal.categoria}>Se guarda con el ingreso</EnArea> : 'Se guarda junto con el ingreso'} />
         <div className="modal-cuerpo">
           {!modal.areaFija && <SelectorCategoria modal={modal} />}
 
           <div className="campo">
-            <label>PRENDA</label>
-            <div className="filtros selector-categoria" role="radiogroup" aria-label="Prenda">
+            <label>¿QUÉ ES?</label>
+            <div className="filtros selector-categoria" role="radiogroup" aria-label="Qué es">
               {prendas.map(([valor, texto]) => (
                 <button key={valor} type="button" role="radio" aria-checked={valor === prenda} className={valor === prenda ? 'activo' : ''} id={valor === prendas[0][0] ? 'prenda' : undefined}
-                  data-accion="prenda" onClick={() => setPrenda(valor)}>{texto}</button>
+                  data-accion="prenda" onClick={() => {
+                    if (valor === prenda) return;
+                    setPrenda(valor);
+                    setDetalle('');
+                    setTalla('');
+                  }}>{texto}</button>
               ))}
             </div>
             <input type="hidden" name="prenda" value={prenda} />
           </div>
 
-          <div className="dos-columnas">
-            <div className="campo">
-              <label htmlFor="talla">TALLA</label>
-              <input id="talla" name="talla" type="text" autoComplete="off" maxLength={largos.talla} placeholder={prenda === 'calzado' ? 'Ej. 40' : prenda === 'pantalon' ? 'Ej. 30' : 'Ej. M'} onInput={e => setTalla(e.target.value)} />
+          {esOtro ? (
+            <>
+              <div className="dos-columnas" key="otro">
+                <div className="campo">
+                  <label htmlFor="detalle">¿QUÉ COSA?</label>
+                  <input id="detalle" name="detalle" type="text" autoComplete="off" autoFocus maxLength={largos.detallePrenda} placeholder="Ej. Frazada, toalla, medias" onInput={e => setDetalle(e.target.value)} />
+                </div>
+                <div className="campo">
+                  <label htmlFor="talla">TALLA O TAMAÑO</label>
+                  <input id="talla" name="talla" type="text" autoComplete="off" maxLength={largos.tamano} placeholder="Opcional. Ej. grande" onInput={e => setTalla(e.target.value)} />
+                </div>
+              </div>
+              <Coincidencias parecidos={parecidos} onElegir={(cat, id) => usarExistente(modal, cat, id)} />
+            </>
+          ) : (
+            <div className="dos-columnas" key={prenda}>
+              <div className="campo">
+                <label htmlFor="talla">TALLA</label>
+                <input id="talla" name="talla" type="text" autoComplete="off" maxLength={largos.talla} placeholder={prenda === 'calzado' ? 'Ej. 40' : prenda === 'pantalon' ? 'Ej. 30' : 'Ej. M'} onInput={e => setTalla(e.target.value)} />
+              </div>
+              <div className="campo">
+                <label htmlFor="detalle">TIPO</label>
+                <ElegirTipo id="detalle" tipos={sugeridos} inicial={detalle} vacio="Sin especificar" maximo={largos.detallePrenda} onCambiar={setDetalle} />
+              </div>
             </div>
-            <div className="campo">
-              <label htmlFor="detalle">{prenda === 'otro' ? 'QUÉ PRENDA ES' : 'DETALLE (OPCIONAL)'}</label>
-              <input id="detalle" name="detalle" type="text" autoComplete="off" maxLength={largos.detallePrenda} list={sugeridos ? 'tipos-prenda' : undefined} placeholder={{ otro: 'Ej. Casaca', pantalon: 'Ej. overol', calzado: 'Ej. botines' }[prenda] ?? 'Ej. manga larga'} onInput={e => setDetalle(e.target.value)} />
-              {sugeridos && <datalist id="tipos-prenda">{sugeridos.map(t => <option key={t} value={t} />)}</datalist>}
-            </div>
-          </div>
+          )}
           {previa && <p className={existe ? 'aviso-nombre' : 'presentacion-previa'}>{existe ? `Ya existe "${existe.nombre}": elígelo en vez de crearlo.` : `Se guardará como "${previa}"`}</p>}
 
-          <div className="dos-columnas">
+          <div className={esOtro ? 'dos-columnas' : ''}>
+            {esOtro && (
+              <div className="campo">
+                <label htmlFor="unidad">SE CUENTA EN</label>
+                <Desplegable id="unidad" name="unidad" valor={unidad} onChange={setUnidadElegida} opciones={unidadesPrenda.map(u => [u, mayuscula(u)])} />
+              </div>
+            )}
             <div className="campo">
-              <label htmlFor="minimo">STOCK MÍNIMO{prenda ? ` (${unidadPrenda(prenda).toUpperCase()})` : ''}</label>
+              <label htmlFor="minimo">STOCK MÍNIMO{prenda ? ` (${unidad.toUpperCase()})` : ''}</label>
               <CampoNumero id="minimo" decimales={0} placeholder="Ej. 2" onAviso={f.setError} />
             </div>
-            <div className="campo">
-              <label htmlFor="codigo-barras">CÓDIGO DE BARRAS (OPCIONAL)</label>
-              <input id="codigo-barras" name="codigo-barras" type="text" inputMode="numeric" autoComplete="off" maxLength={largos.codigoBarras} defaultValue={modal.codigoBarras} placeholder="Ej. 7751271010016" />
-            </div>
           </div>
-          <small className="ayuda-prenda">Cada talla es un producto distinto: así la pestaña <b>¿Qué falta?</b> sabe cuántas hay de cada una.</small>
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Crear y seguir" enviando={f.enviando} />
       </form>
     </Fondo>
+  );
+}
+
+// tipo de pantalon o calzado: de la lista u otro escrito a mano
+function ElegirTipo({ id, tipos, inicial = '', vacio, maximo, onCambiar }) {
+  // el que ya tenia tambien sale, aunque no este en la lista
+  const [opciones] = useState(() => [...new Set([...tipos, ...(inicial ? [inicial] : [])])]);
+  const [elegido, setElegido] = useState(inicial);
+  const otro = useRef(null);
+  useEffect(() => {
+    if (elegido === 'otro') otro.current.focus();
+  }, [elegido]);
+  return (
+    <>
+      <Desplegable id={id} valor={elegido} opciones={[['', vacio], ...opciones.map(t => [t, mayuscula(t)]), ['otro', '+ Otro…']]} onChange={v => {
+        setElegido(v);
+        onCambiar?.(v === 'otro' ? '' : v);
+      }} />
+      {elegido === 'otro'
+        ? <input ref={otro} name={id} type="text" autoComplete="off" maxLength={maximo} aria-label="Cuál" placeholder="¿Cuál?" onInput={e => onCambiar?.(e.target.value)} />
+        : <input type="hidden" name={id} value={elegido} />}
+    </>
+  );
+}
+
+// talla, cuantas tiene y (si se puede) cual prefiere
+function PrendaNino({ prenda, titulo, r, ejemplo, tipos, onAviso }) {
+  const tenia = r?.tiene[prenda] ?? 0;
+  const [tiene, setTiene] = useState(String(tenia));
+  const [crecio, setCrecio] = useState(false);
+  // al cambiar de talla, lo que tenia ya no le queda
+  const cambiarTalla = texto => {
+    const otra = Boolean(r?.[prenda]) && tallaNormal(texto) !== r[prenda];
+    if (otra !== crecio) setTiene(otra ? '0' : String(tenia));
+    setCrecio(otra);
+  };
+  return (
+    <fieldset className="prenda-nino">
+      <legend>{titulo}</legend>
+      <div className={tipos ? 'prenda-nino-campos con-tipo' : 'prenda-nino-campos'}>
+        <div className="campo">
+          <label htmlFor={prenda}>TALLA</label>
+          <input id={prenda} name={prenda} type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.[prenda]} placeholder={ejemplo} onInput={e => cambiarTalla(e.target.value)} />
+        </div>
+        <div className="campo">
+          <label htmlFor={`tiene-${prenda}`}>CUÁNTOS TIENE</label>
+          <CampoNumero id={`tiene-${prenda}`} decimales={0} value={tiene} onAviso={onAviso} onInput={e => setTiene(e.target.value)} />
+        </div>
+        {tipos && (
+          <div className="campo">
+            <label htmlFor={`${prenda}-tipo`}>PREFIERE</label>
+            <ElegirTipo id={`${prenda}-tipo`} tipos={tipos} inicial={r?.[`${prenda}Tipo`]} vacio="Cualquiera" maximo={largos.tipoPrenda} />
+          </div>
+        )}
+      </div>
+      {crecio && tenia > 0 && <small>Cambió de talla: {tenia === 1 ? 'la que tenía ya no cuenta' : `las ${tenia} que tenía ya no cuentan`}. Pon cuántas tiene de la nueva.</small>}
+    </fieldset>
   );
 }
 
@@ -331,36 +415,12 @@ export function ModalResidente({ modal }) {
               <Desplegable id="casa" name="casa" valor={casa} onChange={setCasa} opciones={[['', 'Elige el grupo…'], ...casas.map(c => [c, c])]} />
             </div>
           </div>
-          <div className="campo">
-            <label htmlFor="polo">POLO (TALLA)</label>
-            <input id="polo" name="polo" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.polo} placeholder="Ej. M" />
-          </div>
-          <div className="dos-columnas">
-            <div className="campo">
-              <label htmlFor="pantalon">PANTALÓN (TALLA)</label>
-              <input id="pantalon" name="pantalon" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.pantalon} placeholder="Ej. 30" />
-            </div>
-            <div className="campo">
-              <label htmlFor="pantalon-tipo">¿CUÁL USA? (OPCIONAL)</label>
-              <input id="pantalon-tipo" name="pantalon-tipo" type="text" list="tipos-pantalon" autoComplete="off" maxLength={largos.tipoPrenda} defaultValue={r?.pantalonTipo} placeholder="Ej. overol" />
-              <datalist id="tipos-pantalon">{tiposPantalon.map(t => <option key={t} value={t} />)}</datalist>
-            </div>
-          </div>
-          <div className="dos-columnas">
-            <div className="campo">
-              <label htmlFor="calzado">CALZADO (TALLA)</label>
-              <input id="calzado" name="calzado" type="text" autoComplete="off" maxLength={largos.talla} defaultValue={r?.calzado} placeholder="Ej. 40" />
-            </div>
-            <div className="campo">
-              <label htmlFor="calzado-tipo">¿CUÁL USA? (OPCIONAL)</label>
-              <input id="calzado-tipo" name="calzado-tipo" type="text" list="tipos-calzado" autoComplete="off" maxLength={largos.tipoPrenda} defaultValue={r?.calzadoTipo} placeholder="Ej. botines de caña alta" />
-              <datalist id="tipos-calzado">{tiposCalzado.map(t => <option key={t} value={t} />)}</datalist>
-            </div>
-          </div>
-          <small><b>¿Cuál usa?</b> Solo si necesita uno en especial, como overol o botines. Vacío: le sirve cualquiera de su talla. Si no usa una prenda, deja su talla vacía.</small>
+          <PrendaNino prenda="polo" titulo="POLO" r={r} ejemplo="Ej. M" tipos={tiposPolo} onAviso={f.setError} />
+          <PrendaNino prenda="pantalon" titulo="PANTALÓN" r={r} ejemplo="Ej. 30" tipos={tiposPantalon} onAviso={f.setError} />
+          <PrendaNino prenda="calzado" titulo="CALZADO" r={r} ejemplo="Ej. 40" tipos={tiposCalzado} onAviso={f.setError} />
           <div className="campo">
             <label htmlFor="nota">NOTA (OPCIONAL)</label>
-            <input id="nota" name="nota" type="text" autoComplete="off" maxLength={largos.notaTalla} defaultValue={r?.nota} placeholder="Ej. prefiere manga larga" />
+            <input id="nota" name="nota" type="text" autoComplete="off" maxLength={largos.notaTalla} defaultValue={r?.nota} placeholder="Ej. es alérgico a la lana" />
           </div>
 
           {r && esAdmin() && (confirmarQuitar
@@ -373,7 +433,7 @@ export function ModalResidente({ modal }) {
             )
             : <button type="button" className="link link-rojo" onClick={() => setConfirmarQuitar(true)}>Quitar de Tallas</button>)}
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar={r ? 'Guardar tallas' : 'Agregar'} enviando={f.enviando} />
       </form>
@@ -415,7 +475,7 @@ function ModalProductoMerch({ modal }) {
             <label htmlFor="codigo-barras">CÓDIGO DE BARRAS (OPCIONAL)</label>
             <input id="codigo-barras" name="codigo-barras" type="text" inputMode="numeric" autoComplete="off" maxLength={largos.codigoBarras} defaultValue={modal.codigoBarras} placeholder="Ej. 7751271010016" />
           </div>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Crear y seguir" enviando={f.enviando} />
       </form>
@@ -572,7 +632,7 @@ function ModalProductoInventario({ modal }) {
             </div>
           </div>
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <Botones textoGuardar="Crear y seguir" enviando={f.enviando} />
@@ -707,7 +767,7 @@ export function ModalAjuste({ modal }) {
             </>
           )}
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <Botones textoGuardar="Revisar ajuste" enviando={f.enviando} />
@@ -759,7 +819,7 @@ function ConfirmarAjuste({ modal, ajuste, onVolver }) {
           Los ajustes no se borran ni se editan. Si te equivocas, abre este ajuste en el historial
           y usa "Corregir este ajuste".
         </p>
-        <MensajeError texto={f.error} />
+        <MensajeError f={f} />
       </div>
 
       <Botones textoGuardar="Confirmar ajuste" enviando={f.enviando} conCancelar={false} />
@@ -809,7 +869,7 @@ export function ModalUnir({ modal }) {
             <p className="ajuste-diferencia">No hay otro producto en {nombreCategoria(categoria)} con la misma {item.prenda ? 'prenda y talla' : 'presentación'} ({sobreProducto(item)}).</p>
           )}
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <Botones textoGuardar="Unir productos" enviando={f.enviando} conCancelar desactivado={!opciones.length} />
@@ -836,7 +896,7 @@ export function ModalEditarMinimo({ modal }) {
             <CampoNumero id="minimo" decimales={decimalesDe(item.unidad)} placeholder="Ej. 5" defaultValue={item.minimo ?? ''} autoFocus onAviso={f.setError} />
             <small>Hay {item.cantidad} {item.unidad}. Si baja de este número, aparece en "Stock bajo" y en las alertas.</small>
           </div>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Guardar" enviando={f.enviando} />
       </form>
@@ -869,7 +929,7 @@ export function ModalBaja({ modal }) {
             <input id="nota" name="nota" type="text" maxLength={largos.nota} placeholder="Ej. se botó, olía mal" />
           </div>
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
 
           <p className="ajuste-nota">Confirma solo cuando ya lo hayas sacado del almacén.</p>
         </div>
@@ -882,6 +942,14 @@ export function ModalBaja({ modal }) {
 
 // ---------- "+": registrar varios productos o agregar algo nuevo ----------
 function OpcionAgregar({ o }) {
+  if (o.descartar) {
+    return (
+      <div className="opcion-con-descartar">
+        <OpcionAgregar o={{ ...o, descartar: null }} />
+        <button type="button" className="btn-cerrar" data-accion="descartar-a-medias" aria-label={`Descartar: ${o.titulo}`} title="Descartar" onClick={o.descartar}>×</button>
+      </div>
+    );
+  }
   return (
     <button type="button" className="opcion-agregar" data-accion={o.accion} data-categoria={o.categoria} onClick={o.abrir}>
       <span className={`tarjeta-codigo ${o.color}`}><o.Icono /></span>
@@ -902,10 +970,10 @@ export function ModalElegir() {
   ];
   // cada producto nuevo que se cerro a medias
   productosAMedias(lote).forEach((p, i) => {
-    const escrito = (p.borrador?.nombre || p.borrador?.detalle || p.borrador?.talla || '').trim();
+    const nombre = nombreAMedias(p);
     registrar.splice(i, 0, {
-      accion: `seguir-registro${i ? `-${i + 1}` : ''}`, color: 'azul', Icono: IconoIngreso, titulo: 'Seguir con lo que dejaste',
-      detalle: `Estabas creando ${escrito ? `"${escrito}"` : 'un producto nuevo'} en ${nombreCategoria(p.categoria)}`, abrir: () => seguirRegistro(i),
+      accion: `seguir-registro${i ? `-${i + 1}` : ''}`, color: 'azul', Icono: IconoIngreso, titulo: nombre ? `Seguir con "${nombre}"` : 'Seguir con lo que dejaste',
+      detalle: `Producto nuevo en ${nombreCategoria(p.categoria)}, sin terminar`, abrir: () => seguirRegistro(i), descartar: () => descartarAMedias(i),
     });
   });
   // una lista que se cerro sin guardar
@@ -962,7 +1030,7 @@ export function ModalDonador() {
             <textarea id="nuevo-observaciones" name="nuevo-observaciones" rows={2} maxLength={largos.observaciones} placeholder="Ej. dona cada Navidad" />
             <small>Dirección, persona de contacto, cómo suele ayudar…</small>
           </div>
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Agregar donador" enviando={f.enviando} />
       </form>
@@ -1008,7 +1076,7 @@ export function ModalClave({ modal }) {
             ? <CampoClave id="clave-actual" etiqueta="CONTRASEÑA ACTUAL" autoComplete="current-password" autoFocus />
             : <p className="ajuste-nota">Úsalo si {cuenta.nombre} olvidó su contraseña. Dile la nueva para que pueda entrar; después la puede cambiar desde su menú.</p>}
           <CamposClaveNueva nueva />
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar={propia ? 'Cambiar contraseña' : 'Guardar contraseña nueva'} enviando={f.enviando} />
       </form>
@@ -1028,7 +1096,7 @@ export function ModalArea({ modal }) {
         <Cabecera codigo={<IconoUsuarios />} color="azul" titulo={propia ? 'Cambiar mi área' : 'Cambiar área'} subtitulo={`${cuenta.nombre} · @${cuenta.usuario}`} />
         <div className="modal-cuerpo">
           <CampoArea areas={opcionesArea()} inicial={cuenta.area} autoFocus />
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Guardar área" enviando={f.enviando} />
       </form>
@@ -1056,7 +1124,7 @@ export function ModalMiUsuario() {
             <small>Con este entrarás a la app: de 3 a 20 caracteres, sin espacios ni tildes (letras, números y . _ -)</small>
           </div>
           <CampoClave id="mi-usuario-clave" etiqueta="TU CONTRASEÑA" ayuda="Para confirmar que eres tú" autoComplete="current-password" />
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Cambiar usuario" enviando={f.enviando} />
       </form>
@@ -1094,7 +1162,7 @@ export function ModalUsuario() {
             <Desplegable id="cuenta-rol" name="cuenta-rol" opciones={[[roles[0], 'Usuario · registra ingresos y salidas'], [roles[1], 'Administrador · además gestiona usuarios']]} />
           </div>
 
-          <MensajeError texto={f.error} />
+          <MensajeError f={f} />
         </div>
 
         <Botones textoGuardar="Agregar usuario" enviando={f.enviando} />

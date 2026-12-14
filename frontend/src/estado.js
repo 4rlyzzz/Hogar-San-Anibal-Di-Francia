@@ -4,6 +4,7 @@ import { inventarioVacio } from './logica/inventario.js';
 import { filtrosHistorialVacios } from './logica/historial.js';
 import { merchVacio } from './logica/merch.js';
 import { personasVacio } from './logica/personas.js';
+import { minimosIniciales } from './logica/roperia.js';
 
 export const estado = {
   seccion: 'Inicio',
@@ -40,6 +41,8 @@ export const estado = {
   merch: [],
   // Ropería > Tallas: la talla de cada residente
   residentes: [],
+  // Ropería: cuantas prendas debe tener cada niño
+  minimosRoperia: minimosIniciales,
   historial: [],
   donadores: [],
   proveedores: [],

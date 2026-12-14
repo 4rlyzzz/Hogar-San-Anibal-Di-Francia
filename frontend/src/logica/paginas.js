@@ -3,7 +3,7 @@
 // cuantos se ven por pagina (el primero es el de siempre)
 export const tamanosTabla = [25, 50, 100];
 export const tamanosTarjetas = [15, 30, 50];
-export const tamanosAlertas = [8, 20, 50];
+export const tamanosAlertas = [10, 20, 50];
 
 // los tamaños que tienen sentido: hasta el primero que ya muestra todo
 // (con 18: 15 y 30; el 50 se veria igual que el 30)

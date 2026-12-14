@@ -123,10 +123,15 @@ export function pluralizar(singular) {
   return s + 'es';
 }
 
+// 'M', '38' o '38-40' son tallas; 'grande' o '2 plazas' no (igual que backend/api/categorias.py)
+export const esTalla = t => /^(X{0,3}S|M|X{0,3}L|\d{1,3}(-\d{1,3})?)$/i.test(t ?? '');
+// 'Talla M' o '2 plazas'
+export const textoTalla = t => (esTalla(t) ? `Talla ${t}` : t || '');
+
 // 'Bolsa x 1 kg'; '' si es suelto
 export function textoPresentacion(item) {
   // ropería: 'Talla M · buzo'
-  if (item.prenda) return [`Talla ${item.talla}`, item.prenda !== 'otro' && item.detalle].filter(Boolean).join(' · ');
+  if (item.prenda) return [textoTalla(item.talla), item.prenda !== 'otro' && item.detalle].filter(Boolean).join(' · ') || 'Sin talla';
   if (!item.contenido || !item.medida) return '';
   return `${item.envase || envaseSingular(item.unidad)} x ${item.contenido} ${item.medida}`;
 }
@@ -218,6 +223,8 @@ export const motivosAjuste = [
   'Error al registrar un movimiento',
   'Otro',
 ];
+// por que sale la ropa que ya no sirve
+export const motivosBajaRopa = ['Rota', 'Vieja o muy gastada', 'Manchada'];
 // motivo de los ajustes que corrigen a otro
 export const motivoCorreccion = 'Corrección de un ajuste anterior';
 
@@ -266,6 +273,7 @@ export function textoDestino(fila) {
   if (fila.destino === 'lugar') return 'Donación a ' + fila.lugar;
   if (fila.destino === 'grupo') return 'Para ' + fila.lugar;
   if (fila.destino === 'hogar') return 'Para los niños del hogar';
+  if (fila.destino === 'baja') return 'Ya no sirve' + (fila.motivo ? ': ' + fila.motivo.toLowerCase() : '');
   return ninosDe(fila).length ? 'Para ' + textoPara(fila) : '';
 }
 
@@ -279,7 +287,7 @@ export function textoDetalle(fila) {
     if (fila.donador) return fila.donador + (fila.actividad ? ' · ' + fila.actividad : '') + para + extra;
     return (fila.inicial ? 'Registro inicial' : 'Compra del hogar') + para + extra;
   }
-  if (fila.motivo) return fila.motivo + extra;
+  if (fila.motivo && fila.destino !== 'baja') return fila.motivo + extra;
   if (textoDestino(fila)) return textoDestino(fila) + extra;
   const base = fila.categoria === 'Salud' ? 'Uso general' : '';
   return base ? base + extra : extra.slice(3);

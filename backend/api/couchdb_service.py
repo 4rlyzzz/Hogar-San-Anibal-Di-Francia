@@ -30,8 +30,12 @@ DBS = {
     'comprador':  os.getenv('COUCHDB_DB_COMPRADORES', 'casa_compradores'),
     # roperia: la talla de cada residente (pestaña Tallas)
     'residente':  os.getenv('COUCHDB_DB_RESIDENTES', 'casa_residentes'),
+    # roperia: cuantas prendas debe tener cada uno (un solo documento, en la misma base)
+    'minimos':    os.getenv('COUCHDB_DB_RESIDENTES', 'casa_residentes'),
 }
 TIPOS_VALIDOS = set(DBS)
+# cada base una vez (dos tipos pueden vivir en la misma)
+BASES = list(dict.fromkeys(DBS.values()))
 
 TIMEOUT = 10
 PAGINA = 200

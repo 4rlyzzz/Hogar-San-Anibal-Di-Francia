@@ -204,7 +204,7 @@ Los productos nuevos de Merchandising se crean igual que los demás: **+ → Reg
 ### Subcategorías, Tallas y registros a medias
 
 - **Alimentos** (Secos, Desayunos y cereales, Lácteos y huevos, Conservas, Condimentos y Frescos), **Higiene** (Mayor frecuencia, Higiene corporal y Cuidado de la piel) y **Salud** (Medicamentos y Farmacia) tienen subcategorías, como en el folleto de necesidades del hogar. Al crear un producto se elige la suya; los productos de antes aparecen en **Sin subcategoría** y se les pone desde su detalle (**Editar stock mínimo y subcategoría**). Se filtran con las pestañas de cada inventario y en el Historial.
-- **Ropería > Tallas** guarda la talla de polo, pantalón y calzado de cada uno, y si quiere, el tipo de pantalón (buzo, overol…) y de calzado (botines de caña alta…). **¿Qué falta?** lo usa en la lista para pedir.
+- **Ropería > Tallas** guarda la talla de polo, pantalón y calzado de cada uno, y si quiere, el tipo de pantalón (buzo, overol…) y de calzado (botines de caña alta…). También cuántas prendas tiene: sube sola cuando se le entrega ropa y se puede corregir a mano. **¿Qué falta?** pide lo que le falta a cada uno para llegar al **mínimo por niño** (lo cambia un administrador ahí mismo). Lo que no es polo, pantalón ni calzado (frazadas, toallas, medias…) se registra con **Otro**: se escribe qué es y, si hace falta, su talla o tamaño.
 - Un registro que queda a medias (la lista y la ventana abierta, con lo escrito) se guarda en ese navegador para esa cuenta: al volver a entrar sigue donde se dejó, en la pestaña donde se empezó. Se borra al confirmar o descartar la lista.
 
 ## 9. Detener o iniciar CouchDB

@@ -1,17 +1,19 @@
 // piezas de los formularios de las ventanas
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { largos } from '../validacion.js';
+import { createPortal } from 'react-dom';
+import { largos, revisarCampo } from '../validacion.js';
 import { estado } from '../estado.js';
 import { cerrarModal, intentar, Invalido, anotarBorrador } from '../acciones.js';
-import { textoPresentacion, nombreCategoria, colorCategoria } from '../logica/comunes.js';
+import { textoPresentacion, nombreCategoria, colorCategoria, motivosBajaRopa } from '../logica/comunes.js';
 import { textoMerch, textoTipo } from '../logica/merch.js';
-import { opcionesPorCasa } from '../logica/roperia.js';
+import { opcionesPorCasa, ninosDelGrupo, reparto, prendasConTalla } from '../logica/roperia.js';
 import { Desplegable } from './Desplegable.jsx';
 import { IconoOjo } from '../assets/iconos.jsx';
 
-// error del formulario: lo muestra, marca el campo y lo enfoca
+// error del formulario: sale debajo de su campo, lo marca y lo enfoca; si no es de un campo, al final
 export function useFormulario() {
-  const [error, setError] = useState('');
+  // caja: el .campo donde se muestra
+  const [aviso, setAviso] = useState({ texto: '', caja: null });
   // mientras espera al servidor: el boton se desactiva y un segundo clic no guarda dos veces
   const [enviando, setEnviando] = useState(false);
   const ocupado = useRef(false);
@@ -44,16 +46,64 @@ export function useFormulario() {
     };
   }, []);
 
-  function mostrar(resultado) {
-    formulario.current?.querySelectorAll('[aria-invalid]').forEach(e => e.removeAttribute('aria-invalid'));
-    setError(resultado?.error ?? '');
+  function ponerError(texto, id) {
+    const form = formulario.current;
+    form?.querySelectorAll('[aria-invalid]').forEach(e => e.removeAttribute('aria-invalid'));
     // por id: en los desplegables el name esta en inputs ocultos
-    const campo = resultado?.campo && formulario.current?.querySelector(`[id="${resultado.campo}"]`);
-    if (campo) {
-      campo.setAttribute('aria-invalid', 'true');
-      campo.focus();
-    }
+    const campo = (texto && id && form?.querySelector(`[id="${id}"]`)) || null;
+    campo?.setAttribute('aria-invalid', 'true');
+    const caja = campo?.closest('.campo');
+    const aLaVista = caja?.getClientRects().length > 0;
+    // el campo ya lo esta diciendo ("Solo hay 8 pares"): no se repite
+    const yaLoDice = aLaVista && caja.querySelector('.campo-error:not(.del-formulario)');
+    setAviso({ texto: yaLoDice ? '' : texto || '', caja: aLaVista ? caja : null });
+    return campo;
   }
+
+  // avisos sin enfocar: para los que salen mientras se escribe
+  const setError = (texto, id) => {
+    ponerError(texto, id);
+  };
+
+  function mostrar(resultado) {
+    ponerError(resultado?.error, resultado?.campo)?.focus();
+  }
+
+  // al corregir el campo se va su error; al salir de el, se revisa lo escrito
+  const alEscribir = useRef(null);
+  useEffect(() => {
+    alEscribir.current = objetivo => {
+      if (aviso.caja?.contains(objetivo)) ponerError('');
+    };
+  });
+  useEffect(() => {
+    const form = formulario.current;
+    if (!form) return;
+    let espera = null;
+    const escribio = e => {
+      clearTimeout(espera);
+      alEscribir.current(e.target);
+    };
+    const salio = e => {
+      const { id, value, type } = e.target;
+      if (type === 'hidden' || !value) return;
+      const distinta = id === 'clave-repetida' && value !== form.querySelector('#clave-nueva')?.value;
+      const error = distinta ? 'Las contraseñas no coinciden.' : revisarCampo(id, value);
+      clearTimeout(espera);
+      // un momento despues: si salio por tocar "Guardar", el boton no se mueve bajo el dedo
+      if (error) espera = setTimeout(() => form.isConnected && !ocupado.current && form.querySelector(`[id="${id}"]`)?.value === value && ponerError(error, id), 250);
+    };
+    const enviado = () => clearTimeout(espera);
+    form.addEventListener('input', escribio);
+    form.addEventListener('focusout', salio);
+    form.addEventListener('submit', enviado);
+    return () => {
+      clearTimeout(espera);
+      form.removeEventListener('input', escribio);
+      form.removeEventListener('focusout', salio);
+      form.removeEventListener('submit', enviado);
+    };
+  }, []);
 
   // corre la accion con los valores del formulario; devuelve true si salio bien
   function enviar(e, accion) {
@@ -81,7 +131,7 @@ export function useFormulario() {
     return !resultado;
   }
 
-  return { error, setError, formulario, mostrar, enviar, enviando };
+  return { aviso, setError, formulario, mostrar, enviar, enviando };
 }
 
 // valores del formulario como { name: valor }
@@ -138,7 +188,7 @@ export function CampoNumero({ id, decimales, onAviso, onInput, ...resto }) {
       autoComplete="off"
       onInput={e => {
         const aviso = filtrarNumero(e.target, decimales);
-        if (aviso) onAviso?.(aviso);
+        if (aviso) onAviso?.(aviso, id);
         onInput?.(e);
       }}
     />
@@ -214,8 +264,15 @@ export function Botones({ textoGuardar, enviando = false, clase = 'btn-verde', c
   );
 }
 
-export function MensajeError({ texto }) {
-  return <p className="error" id="error">{texto}</p>;
+// f: lo que devuelve useFormulario
+export function MensajeError({ f }) {
+  const { texto, caja } = f.aviso;
+  return (
+    <>
+      {caja && texto && createPortal(<small className="campo-error del-formulario" role="alert">{texto}</small>, caja)}
+      <p className="error" id="error">{caja ? '' : texto}</p>
+    </>
+  );
 }
 
 // subtitulo con la presentacion del producto
@@ -329,7 +386,7 @@ const textosPara = {
   ninos: { titulo: 'PARA QUIÉN', general: 'Elige a quién', otro: '+ Otra persona…', otroCorto: 'otra persona', ayuda: 'Puedes elegir a varios niños.' },
 };
 
-export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
+export function CampoPara({ ninos = [], inicial = [], textos = 'salud', alElegir }) {
   const t = textosPara[textos];
   const deFuera = inicial.find(n => !ninos.includes(n));
   const [elegidos, setElegidos] = useState(() => [...inicial.filter(n => ninos.includes(n)), ...(deFuera ? ['otro'] : [])]);
@@ -347,7 +404,9 @@ export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
   // elegir "uso general" quita a los niños, y elegir un niño quita "uso general"
   function cambiar(nuevo) {
     const agregado = nuevo.find(v => !mostrado.includes(v));
-    setElegidos(agregado === '' ? [] : nuevo.filter(v => v !== ''));
+    const quedan = agregado === '' ? [] : nuevo.filter(v => v !== '');
+    setElegidos(quedan);
+    alElegir?.(quedan.length);
   }
 
   return (
@@ -382,17 +441,60 @@ export function CampoPara({ ninos = [], inicial = [], textos = 'salud' }) {
   );
 }
 
-const destinos = [['hogar', 'Niños del hogar'], ['grupo', 'Un grupo'], ['ninos', 'Niños específicos'], ['lugar', 'Otro lugar']];
+const destinos = [['hogar', 'Niños del hogar'], ['grupo', 'Un grupo'], ['ninos', 'Niños específicos'], ['lugar', 'Otro lugar'], ['baja', 'Ya no sirve (rota, vieja…)']];
 
-export function CampoDestino({ ninos = [], grupos = [], lugares = [], inicial = {} }) {
+const aNumero = texto => Number(String(texto ?? '').replace(',', '.')) || 0;
+// se escribio mas de lo que se puede sacar
+export const excede = (cantidad, hay) => aNumero(cantidad) > hay;
+
+// debajo de la cantidad de una salida: lo que hay, o el aviso si se pasa
+export function AyudaCantidad({ cantidad, hay, unidad, children }) {
+  return excede(cantidad, hay)
+    ? <small className="campo-error" role="alert">{hay > 0 ? `Solo hay ${hay} ${unidad}` : 'No hay stock para sacar'}</small>
+    : <small>{children}</small>;
+}
+
+// la cantidad es el total: dice para cuantos niños es y cuanto le toca a cada uno
+function Reparto({ titulo, ninos, cantidad, hay, unidad }) {
+  const { alcanza, texto } = reparto(aNumero(cantidad), ninos, hay);
+  // se escribe en el campo de arriba, como si lo hiciera la persona
+  const poner = () => {
+    const campo = document.getElementById('cantidad');
+    if (!campo) return;
+    campo.value = String(ninos);
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  return (
+    <div className={`reparto ${alcanza ? '' : 'no-alcanza'}`} role="status">
+      <span>{titulo}{texto && <b>{texto}</b>}</span>
+      {ninos > 0 && aNumero(cantidad) !== ninos && (hay >= ninos
+        ? <button type="button" className="link" data-accion="uno-para-cada-uno" onClick={poner}>Poner {ninos}</button>
+        : !excede(cantidad, hay) && <span>Solo hay {hay} {unidad}</span>)}
+    </div>
+  );
+}
+
+// item: lo que sale; cantidad: lo escrito; hay: lo que se puede sacar
+export function CampoDestino({ ninos = [], grupos = [], lugares = [], inicial = {}, item, cantidad = '', hay = 0 }) {
+  const [elegidos, setElegidos] = useState(inicial.para?.length ?? 0);
   const [destino, setDestino] = useState(inicial.destino || (inicial.para?.length ? 'ninos' : 'hogar'));
   const [grupo, setGrupo] = useState(inicial.destino === 'grupo' ? inicial.lugar ?? '' : '');
+  const delGrupo = ninosDelGrupo(estado.residentes, grupo, item);
+  const cuantos = `${delGrupo.cuantos} ${delGrupo.cuantos === 1 ? 'niño' : 'niños'}`;
+  let tituloGrupo = delGrupo.cuantos ? `${grupo} tiene ${cuantos}.` : `${grupo} no tiene niños en Tallas.`;
+  if (delGrupo.porTalla) tituloGrupo = delGrupo.cuantos ? `En ${grupo}, ${cuantos} ${delGrupo.cuantos === 1 ? 'usa' : 'usan'} esta talla.` : `En ${grupo} nadie usa esta talla.`;
   const lugarDeFuera = inicial.destino === 'lugar' && inicial.lugar && !lugares.includes(inicial.lugar) ? inicial.lugar : '';
   const [lugar, setLugar] = useState(lugarDeFuera ? 'otro' : inicial.destino === 'lugar' ? inicial.lugar ?? '' : '');
+  const motivoEscrito = inicial.motivo && !motivosBajaRopa.includes(inicial.motivo) ? inicial.motivo : '';
+  const [motivo, setMotivo] = useState(motivoEscrito ? 'otro' : inicial.motivo || '');
   const otro = useRef(null);
+  const otroMotivo = useRef(null);
   useEffect(() => {
     if (lugar === 'otro') otro.current?.focus();
   }, [lugar]);
+  useEffect(() => {
+    if (motivo === 'otro') otroMotivo.current?.focus();
+  }, [motivo]);
 
   return (
     <>
@@ -407,14 +509,25 @@ export function CampoDestino({ ninos = [], grupos = [], lugares = [], inicial = 
           ))}
         </div>
         {destino === 'hogar' && <small>Sale para los niños del hogar en general, sin nombres.</small>}
+        {destino === 'ninos' && prendasConTalla.some(([p]) => p === item?.prenda) && <small>Se le suma a cada niño lo que recibe, en la pestaña Tallas.</small>}
+        {destino === 'baja' && <small>Se quita de Ropería porque ya nadie la puede usar.</small>}
       </div>
       {destino === 'grupo' && (
         <div className="campo">
           <label htmlFor="grupo">GRUPO</label>
           <Desplegable id="grupo" name="grupo" opciones={[['', 'Elige el grupo'], ...grupos.map(g => [g, g])]} valor={grupo} onChange={setGrupo} />
+          {grupo && <Reparto titulo={tituloGrupo} ninos={delGrupo.cuantos} cantidad={cantidad} hay={hay} unidad={item.unidad} />}
         </div>
       )}
-      {destino === 'ninos' && <CampoPara ninos={ninos} inicial={inicial.para ?? []} textos="ninos" />}
+      {destino === 'ninos' && <CampoPara ninos={ninos} inicial={inicial.para ?? []} textos="ninos" alElegir={setElegidos} />}
+      {destino === 'ninos' && elegidos > 1 && <Reparto titulo={`Son ${elegidos} niños.`} ninos={elegidos} cantidad={cantidad} hay={hay} unidad={item.unidad} />}
+      {destino === 'baja' && (
+        <div className="campo">
+          <label htmlFor="motivo-baja">¿POR QUÉ YA NO SIRVE?</label>
+          <Desplegable id="motivo-baja" name="motivo-baja" opciones={[['', 'Elige el motivo'], ...motivosBajaRopa.map(m => [m, m]), ['otro', '+ Otro motivo…']]} valor={motivo} onChange={setMotivo} />
+          <input id="motivo-baja-otro" name="motivo-baja-otro" type="text" maxLength={largos.motivoBaja} placeholder="Ej. se encogió al lavarla" hidden={motivo !== 'otro'} ref={otroMotivo} defaultValue={motivoEscrito} />
+        </div>
+      )}
       {destino === 'lugar' && (
         <div className="campo">
           <label htmlFor="lugar">LUGAR</label>
@@ -435,7 +548,7 @@ export function CampoParaNino({ ninos = [], inicial = '' }) {
       <label htmlFor="para">¿ES PARA UN NIÑO EN ESPECIAL? (OPCIONAL)</label>
       <Desplegable id="para" name="para" buscar="Buscar niño" opciones={[['', 'No, va a Ropería'], ...opcionesPorCasa(ninos)]} valor={nino} onChange={setNino} textoBoton={() => nino || 'No, va a Ropería'} />
       {nino
-        ? <p className="ajuste-diferencia sobra aviso-ropero">Va directo al ropero de {corto}: la donación queda registrada, pero no se suma al stock de Ropería.</p>
+        ? <p className="ajuste-diferencia sobra aviso-ropero">Va directo al ropero de {corto}</p>
         : <small>Si un padrino la trae para un niño, elígelo aquí.</small>}
     </div>
   );

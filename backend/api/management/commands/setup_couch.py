@@ -17,7 +17,7 @@ from urllib.parse import quote
 import requests
 from django.core.management.base import BaseCommand, CommandError
 
-from api.couchdb_service import COUCHDB_PASSWORD, COUCHDB_URL, COUCHDB_USER, DBS
+from api.couchdb_service import COUCHDB_PASSWORD, COUCHDB_URL, COUCHDB_USER, BASES, DBS
 
 TIMEOUT = 15
 BASES_SISTEMA = ('_users', '_replicator')
@@ -46,7 +46,7 @@ class Command(BaseCommand):
         self.admin = cliente(admin_user, admin_clave)
         self.paso('Conectando con CouchDB', self.comprobar)
         self.paso('Bases de sistema', lambda: [self.crear_base(b) for b in BASES_SISTEMA])
-        self.paso('Bases de la app', lambda: [self.crear_base(b) for b in DBS.values()])
+        self.paso('Bases de la app', lambda: [self.crear_base(b) for b in BASES])
         self.paso(f'Usuario {COUCHDB_USER}', self.usuario_app)
         self.paso('Permisos (solo la app puede leer y escribir)', self.permisos)
         self.paso('Indices', self.indices)
@@ -116,7 +116,7 @@ class Command(BaseCommand):
 
     def permisos(self):
         cuerpo = {'admins': {'names': [], 'roles': []}, 'members': {'names': [COUCHDB_USER], 'roles': []}}
-        for base in DBS.values():
+        for base in BASES:
             status, datos = self.pedir('PUT', f'{quote(base, safe="")}/_security', json=cuerpo)
             # sin permisos la base queda abierta a cualquier usuario valido: se detiene
             if status not in (200, 201):
@@ -124,7 +124,7 @@ class Command(BaseCommand):
 
     def indices(self):
         cuerpo = {'index': {'fields': ['tipo']}, 'name': 'idx-tipo', 'type': 'json'}
-        for base in DBS.values():
+        for base in BASES:
             status, datos = self.pedir('POST', f'{quote(base, safe="")}/_index', json=cuerpo)
             if status not in (200, 201):
                 raise CommandError(f'No se pudo crear el indice de {base}: {datos}')
@@ -145,7 +145,7 @@ class Command(BaseCommand):
         else:
             raise CommandError('No se reconoce el formato del archivo de datos')
 
-        por_base = {base: [] for base in DBS.values()}
+        por_base = {base: [] for base in BASES}
         omitidos = 0
         for doc in docs:
             if not isinstance(doc, dict) or str(doc.get('_id', '')).startswith('_design/'):

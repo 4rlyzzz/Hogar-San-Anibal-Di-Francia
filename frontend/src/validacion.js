@@ -245,6 +245,7 @@ export const reglas = {
   actividadOtra: texto({ min: 3, max: 40, tipo: 'libre', que: 'la actividad' }),
   nino: texto({ min: 2, max: 30, tipo: 'letras', que: 'el nombre del niño o niña' }),
   lugar: texto({ min: 2, max: 60, tipo: 'nombre', que: 'el nombre del lugar' }),
+  motivoBaja: texto({ min: 3, max: 60, tipo: 'libre', que: 'por qué ya no sirve' }),
   nota: texto({ max: 120, tipo: 'libre', que: 'el detalle', opcional: true }),
   notaObligatoria: texto({ min: 3, max: 120, tipo: 'libre', que: 'el detalle' }),
   observaciones: texto({ max: 200, tipo: 'libre', que: 'el texto de observaciones', opcional: true }),
@@ -282,8 +283,9 @@ export const reglas = {
   // Ropería: la talla puede ser solo un numero (40), por eso 'libre'
   talla: texto({ max: 12, tipo: 'libre', que: 'la talla' }),
   tallaOpcional: texto({ max: 12, tipo: 'libre', que: 'la talla', opcional: true }),
+  tamano: texto({ max: 20, tipo: 'libre', que: 'la talla o el tamaño', opcional: true }),
   detallePrenda: texto({ max: 40, tipo: 'producto', que: 'el detalle', opcional: true }),
-  prendaOtra: texto({ min: 2, max: 40, tipo: 'producto', que: 'qué prenda es' }),
+  prendaOtra: texto({ min: 2, max: 40, tipo: 'producto', que: 'qué es' }),
   nombreResidente: texto({ min: 2, max: 60, tipo: 'nombre', que: 'el nombre' }),
   casa: texto({ min: 2, max: 30, tipo: 'nombre', que: 'la casa' }),
   notaTalla: texto({ max: 100, tipo: 'libre', que: 'la nota', opcional: true }),
@@ -301,6 +303,7 @@ export const largos = {
   actividadOtra: 40,
   nino: 30,
   lugar: 60,
+  motivoBaja: 60,
   nota: 120,
   observaciones: 200,
   codigoBarras: 32,
@@ -322,6 +325,7 @@ export const largos = {
   taller: 40,
   ruc: 11,
   talla: 12,
+  tamano: 20,
   detallePrenda: 40,
   nombreResidente: 60,
   casa: 30,
@@ -331,4 +335,28 @@ export const largos = {
 
 function mayuscula(texto) {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+// ---------- revisar un campo al salir de el ----------
+// solo los que se entienden por si mismos (id del campo -> su regla). Vacio no se revisa: puede que falte llenarlo
+const reglaDeCampo = {
+  cantidad: cantidadDe('kg'),
+  'donador-nombre': reglas.nombreDonador, 'donador-telefono': reglas.telefono,
+  'nuevo-nombre': reglas.nombreDonador, 'nuevo-telefono': reglas.telefonoOpcional, 'nuevo-ruc': reglas.ruc,
+  'proveedor-nombre': reglas.nombreProveedor, 'proveedor-telefono': reglas.telefonoOpcional,
+  'comprador-nombre': reglas.nombreComprador, 'comprador-telefono': reglas.telefonoOpcional,
+  'cuenta-nombre': reglas.nombreCuenta, 'cuenta-usuario': reglas.nombreUsuario, 'mi-usuario': reglas.nombreUsuario, 'clave-nueva': reglas.claveNueva,
+  vencimiento: reglas.vencimiento,
+  'actividad-otra': reglas.actividadOtra, 'para-otro': reglas.nino, 'lugar-otro': reglas.lugar, 'motivo-baja-otro': reglas.motivoBaja, 'envase-otro': reglas.envaseOtro,
+  'codigo-barras': reglas.codigoBarrasOpcional, 'lote-codigo': reglas.loteCodigo, 'comprobante-numero': reglas.comprobanteNumero,
+  color: reglas.color, taller: reglas.taller,
+  precio: reglas.precioUnitario, costo: reglas.costoUnitario, 'costo-materiales': reglas.costoMateriales, 'precio-descuento': reglas.precioDescuento, 'descuento-desde': reglas.descuentoDesde,
+};
+
+// el error de lo escrito, o ''
+export function revisarCampo(id, valor) {
+  const regla = reglaDeCampo[id];
+  if (!regla || !String(valor ?? '').trim()) return '';
+  const r = regla(valor);
+  return r.ok ? '' : r.error;
 }

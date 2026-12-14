@@ -21,6 +21,8 @@ import {
   getCompradoresAPI,
   guardarCompradorAPI,
   getResidentesAPI,
+  getMinimosRoperiaAPI,
+  guardarMinimosRoperiaAPI,
   crearResidenteAPI,
   editarResidenteAPI,
   borrarResidenteAPI,
@@ -30,11 +32,11 @@ import { estado, refrescar, alRefrescar } from './estado.js';
 import { usuario, actividadesDonacion, ninos } from './data/datos.js';
 import { reglas, cantidadDe, cantidadMaxima, numero as reglaNumero, limpiarTexto, fechaFiltro, largos } from './validacion.js';
 import {
-  iniciales, nombrePersona, nombreCategoria, motivoCorreccion, motivosAjuste, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
+  iniciales, nombrePersona, nombreCategoria, motivoCorreccion, motivosAjuste, motivosBajaRopa, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
   pluralizar, envaseSingular, mismoId, redondear, ninosDe, textoPresentacion, formatoNombre, momento,
   inventarios, inventarioDe, categoriaDeBase, subcategoriasInventario, nombreSubcategoria,
 } from './logica/comunes.js';
-import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas, nombreConGrupo } from './logica/roperia.js';
+import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas, nombreConGrupo, prendasConTalla, minimosIniciales, tallaLibre } from './logica/roperia.js';
 import { planDescuento, disponible, cantidadVencida } from './logica/lotes.js';
 import { inventarioVacio } from './logica/inventario.js';
 import { filtrarHistorial, filtrosHistorialVacios, subcategoriaDeFila } from './logica/historial.js';
@@ -293,8 +295,10 @@ async function enviarMovimiento(item, peticion) {
 
 async function enviarMovimientos(item, peticion) {
   try {
-    const { producto, movimiento, movimientos } = await enviarMovimientoAPI({ canal: 'manual', ...peticion, producto_id: item.id });
+    const { producto, movimiento, movimientos, residentes } = await enviarMovimientoAPI({ canal: 'manual', ...peticion, producto_id: item.id });
     actualizarProducto(item, producto);
+    // ropa entregada: cambio cuantas tiene cada niño
+    for (const r of (residentes ?? []).map(residenteDesdeDoc)) estado.residentes = estado.residentes.map(x => (x.id === r.id ? r : x));
     return (movimientos ?? [movimiento]).map(movimientoDesdeDoc);
   } catch (err) {
     const datos = err.response?.data;
@@ -381,7 +385,15 @@ let registroLeido = false;
 // esta pestaña tiene o tuvo la lista guardada: solo ella la puede borrar (otra pestaña sin lista no)
 let registroPropio = false;
 // productos nuevos que se cerraron a medias (los guardados antes de poder tener varios eran uno solo)
-export const productosAMedias = lote => lote?.pendientes ?? (lote?.pendiente ? [lote.pendiente] : []);
+// solo los que tienen algo escrito: abrir la ventana y cerrarla no es dejar algo a medias
+export const productosAMedias = lote => (lote?.pendientes ?? (lote?.pendiente ? [lote.pendiente] : [])).filter(tieneAlgoEscrito);
+const tieneAlgoEscrito = p => ['nombre', 'detalle', 'talla', 'minimo'].some(c => String(p.borrador?.[c] ?? '').trim());
+
+// "Polo talla M", "Arroz"; '' si todavia no se sabe que es
+export function nombreAMedias({ borrador: b = {} }) {
+  if (b?.prenda && (b.prenda === 'otro' ? b.detalle : b.talla)) return nombrePrenda(b);
+  return (b?.nombre || '').trim();
+}
 
 // lo ultimo que esta pestaña leyo o guardo: si aqui nada cambio no se escribe
 // (una pestaña quieta pondria su lista vieja encima de la que se sigue en otra)
@@ -432,7 +444,12 @@ function apartarVentana() {
     if (x) x.borrador = m.borrador;
     return;
   }
-  estado.lote.pendientes = [...productosAMedias(estado.lote), ventanaAMedias(m)];
+  const cerrada = ventanaAMedias(m);
+  if (!tieneAlgoEscrito(cerrada)) return;
+  // el mismo producto otra vez: queda lo ultimo que se escribio
+  const nombre = nombreAMedias(cerrada);
+  const otros = productosAMedias(estado.lote).filter(p => !nombre || p.categoria !== cerrada.categoria || nombreAMedias(p).toLowerCase() !== nombre.toLowerCase());
+  estado.lote.pendientes = [...otros, cerrada];
   mostrarToast('Quedó a medias: lo sigues con el botón +');
 }
 
@@ -440,6 +457,12 @@ function apartarVentana() {
 export function seguirRegistro(cual = 0) {
   const pendiente = sacarAMedias(cual);
   if (pendiente) reabrirRegistro(pendiente);
+}
+
+export function descartarAMedias(cual) {
+  sacarAMedias(cual);
+  if (estado.lote && !estado.lote.items.length && !productosAMedias(estado.lote).length) estado.lote = null;
+  refrescar();
 }
 
 // lo quita de los que esperan: ahora esta en su ventana
@@ -879,8 +902,13 @@ export function opcionesLugar() {
   return [...new Set(['Cáritas', ...usados.sort((a, b) => a.localeCompare(b))])];
 }
 
-function leerDestino(v) {
+function leerDestino(v, cantidad) {
   const destino = v.destino ?? 'hogar';
+  if (destino === 'baja') {
+    const motivo = v['motivo-baja'] === 'otro' ? leer(v, 'motivo-baja-otro', reglas.motivoBaja) : v['motivo-baja'] ?? '';
+    if (v['motivo-baja'] !== 'otro' && !permitido(motivo, motivosBajaRopa)) falla('Elige por qué ya no sirve.', 'motivo-baja');
+    return { destino, lugar: '', para: [], motivo };
+  }
   if (!permitido(destino, ['hogar', 'grupo', 'ninos', 'lugar'])) falla('Elige a dónde va.', 'destino');
   if (destino === 'grupo') {
     if (!permitido(v.grupo ?? '', opcionesGrupo())) falla('Elige el grupo.', 'grupo');
@@ -897,6 +925,8 @@ function leerDestino(v) {
   if (destino === 'ninos') {
     const para = leerPara(v, 'Ropería');
     if (!para.length) falla('Elige para quién es.', 'para');
+    // a cada niño se le cuenta lo que recibio
+    if (cantidad % para.length) falla(`${cantidad} no se puede repartir igual entre ${para.length} niños: registra una salida para cada uno.`, 'cantidad');
     return { destino, lugar: '', para };
   }
   return { destino, lugar: '', para: [] };
@@ -909,9 +939,9 @@ function leerParaNino(v) {
   return [nino];
 }
 
-function leerDestinoDe(categoria, esIngreso, v) {
-  if (categoria === 'Ropería') return esIngreso ? { destino: '', lugar: '', para: leerParaNino(v) } : leerDestino(v);
-  return { destino: '', lugar: '', para: llevaPara(categoria) && !esIngreso ? leerPara(v, categoria) : [] };
+function leerDestinoDe(categoria, esIngreso, v, cantidad) {
+  if (categoria === 'Ropería') return { motivo: '', ...(esIngreso ? { destino: '', lugar: '', para: leerParaNino(v) } : leerDestino(v, cantidad)) };
+  return { destino: '', lugar: '', motivo: '', para: llevaPara(categoria) && !esIngreso ? leerPara(v, categoria) : [] };
 }
 
 // ---------- productos parecidos ----------
@@ -1254,7 +1284,7 @@ export function revisarMovimiento(modal, v) {
 
   // vencimiento del lote nuevo
   const vence = tipo === 'Ingreso' && llevaVence(categoria) ? leerVencimiento(v) : null;
-  const { destino, lugar, para } = leerDestinoDe(categoria, tipo === 'Ingreso', v);
+  const { destino, lugar, motivo, para } = leerDestinoDe(categoria, tipo === 'Ingreso', v, cantidad);
 
   let donador = { nombre: '', nuevo: null };
   let actividad = '';
@@ -1264,7 +1294,7 @@ export function revisarMovimiento(modal, v) {
   }
 
   const plan = tipo === 'Salida' ? planDescuento(item, cantidad) : [];
-  return { cantidad, vence, plan, donador, actividad, para, destino, lugar, observaciones, esSalud: categoria === 'Salud' };
+  return { cantidad, vence, plan, donador, actividad, para, destino, lugar, motivo, observaciones, esSalud: categoria === 'Salud' };
 }
 
 // paso 2: el servidor lo guarda con el stock de ese momento
@@ -1279,7 +1309,7 @@ export async function confirmarMovimiento(modal, datos) {
   });
   const filas = await enviarMovimientos(item, {
     tipo: tipo === 'Salida' ? 'salida' : 'ingreso', cantidad: datos.cantidad, vence: datos.vence ?? null,
-    donador, actividad: donador ? datos.actividad : '', para: datos.para, destino: datos.destino || undefined, lugar: datos.lugar, observaciones: datos.observaciones, ...merch,
+    donador, actividad: donador ? datos.actividad : '', para: datos.para, destino: datos.destino || undefined, lugar: datos.lugar, motivo: datos.motivo || undefined, observaciones: datos.observaciones, ...merch,
   });
   agregarAlHistorial(...filas);
   if (estado.modal === modal) estado.modal = null;
@@ -1484,9 +1514,9 @@ function seguirConElIngreso(modal, v, x) {
 function guardarPrenda(modal, v) {
   const lote = estado.lote;
   const prenda = v.prenda ?? '';
-  if (!permitido(prenda, prendas.map(([p]) => p))) falla('Elige qué prenda es.', 'prenda');
+  if (!permitido(prenda, prendas.map(([p]) => p))) falla('Elige qué es.', 'prenda');
   const detalle = prenda === 'otro' ? leer(v, 'detalle', reglas.prendaOtra) : leer(v, 'detalle', reglas.detallePrenda);
-  const talla = tallaNormal(leer(v, 'talla', reglas.talla));
+  const talla = prenda === 'otro' ? tallaLibre(leer(v, 'talla', reglas.tamano)) : tallaNormal(leer(v, 'talla', reglas.talla));
   const nombre = nombrePrenda({ prenda, talla, detalle });
   if (!reglas.nombreProducto(nombre).ok) falla(`El nombre quedaría "${nombre}", que es muy largo: acorta el detalle.`, 'detalle');
 
@@ -1496,16 +1526,13 @@ function guardarPrenda(modal, v) {
   const otros = lote.items.filter(x => x.id !== modal.itemId && x.productoNuevo);
   if (otros.some(x => x.categoria === 'Ropería' && igual(x.productoNuevo))) falla(`"${nombre}" ya se está creando en esta lista.`, 'talla');
 
-  const unidad = unidadPrenda(prenda);
+  const unidad = unidadPrenda(prenda, v.unidad);
   const minimo = leer(v, 'minimo', cantidadDe(unidad, { que: 'el stock mínimo', puedeSerCero: true }));
-  const codigoBarras = leerCodigoBarras(v, 'codigo-barras', { opcional: true });
-  if (codigoBarras && otros.some(x => x.productoNuevo.codigosBarras?.includes(codigoBarras))) falla('Ese código ya es de otro producto nuevo de esta lista.', 'codigo-barras');
 
   const productoNuevo = {
     nombre, codigo: nombre.slice(0, 2).toUpperCase(), prenda, talla, detalle,
     envase: null, contenido: null, medida: null, unidad, minimo, cantidad: 0, lotes: [],
   };
-  if (codigoBarras) productoNuevo.codigosBarras = [codigoBarras];
 
   let x = lote.items.find(i => i.id === modal.itemId);
   if (!x) {
@@ -1521,6 +1548,23 @@ export function abrirResidente(residenteId = null) {
   abrirModal({ tipo: 'residente', residenteId, volver: null });
 }
 
+// entero de 0 a 99; vacio es 0
+const leerCuantas = (v, campo, que) => ((v[campo] ?? '').trim() === '' ? 0 : leer(v, campo, reglaNumero({ min: 0, max: 99, decimales: 0, que })));
+
+// cuantas prendas debe tener cada niño (para todo el hogar)
+export async function guardarMinimosRoperia(v) {
+  if (!esAdmin()) return;
+  const minimos = Object.fromEntries(prendasConTalla.map(([p, titulo]) => [p, leerCuantas(v, `minimo-${p}`, `el mínimo de ${titulo.toLowerCase()}`)]));
+  try {
+    estado.minimosRoperia = await guardarMinimosRoperiaAPI(minimos);
+  } catch (err) {
+    if (motivoDelServidor(err)) throw new Invalido(motivoDelServidor(err));
+    throw err;
+  }
+  estado.modal = null;
+  mostrarToast('Mínimo por niño guardado');
+}
+
 export async function guardarResidente(modal, v) {
   // el grupo (Angelitos, Franciscos o Josefinos) se elige de la lista; el que ya tenia, si fuera otro de antes, tambien vale
   const casa = v.casa ?? '';
@@ -1530,6 +1574,7 @@ export async function guardarResidente(modal, v) {
     nombre: formatoNombre(leer(v, 'nombre', reglas.nombreResidente)),
     casa,
     polo: tallaNormal(leer(v, 'polo', reglas.tallaOpcional)),
+    poloTipo: leer(v, 'polo-tipo', reglas.tipoPrenda).toLowerCase(),
     pantalon: tallaNormal(leer(v, 'pantalon', reglas.tallaOpcional)),
     pantalonTipo: leer(v, 'pantalon-tipo', reglas.tipoPrenda).toLowerCase(),
     // vacio: no requiere
@@ -1537,6 +1582,13 @@ export async function guardarResidente(modal, v) {
     calzadoTipo: leer(v, 'calzado-tipo', reglas.tipoPrenda).toLowerCase(),
     nota: leer(v, 'nota', reglas.notaTalla),
   };
+  // solo lo que se cambio aqui: mientras tanto pudo sumarse una entrega
+  const antes = estado.residentes.find(r => r.id === modal.residenteId);
+  datos.tiene = {};
+  for (const [p, titulo] of prendasConTalla) {
+    const n = datos[p] ? leerCuantas(v, `tiene-${p}`, `cuántos tiene de ${titulo.toLowerCase()}`) : 0;
+    if (!antes || n !== antes.tiene[p] || datos[p] !== antes[p]) datos.tiene[p] = n;
+  }
   const mismo = r => r.id !== modal.residenteId && r.nombre.toLowerCase() === datos.nombre.toLowerCase() && r.casa.toLowerCase() === datos.casa.toLowerCase();
   if (estado.residentes.some(mismo)) falla(`${datos.nombre} ya está en ${datos.casa}.`, 'nombre');
 
@@ -2165,7 +2217,7 @@ let siguienteItem = 1;
 function nuevoItem(datos) {
   return {
     id: siguienteItem++, tipo: estado.lote?.tipo ?? 'Ingreso', origen: 'manual', categoria: null, productoId: null, productoNuevo: null, dudas: [], cantidad: null, vence: undefined,
-    donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '', observaciones: '', dicho: '', nombreDicho: '', codigoBarras: '', avisos: {},
+    donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '', motivo: '', observaciones: '', dicho: '', nombreDicho: '', codigoBarras: '', avisos: {},
     ...merchVacioItem(),
     ...datos,
   };
@@ -2246,8 +2298,11 @@ function filasDelMismo(x, tipo = null) {
 }
 
 // cuanto se puede sacar en esta lista: lo que hay mas lo que entra en ella (los ingresos se guardan primero)
-function disponibleEnLista(item, categoria) {
-  const entra = filasDelMismo({ categoria, productoId: item.id }, 'Ingreso').reduce((s, o) => s + (o.cantidad || 0), 0);
+// la ropa que entra para un niño va directo a su ropero: no suma al stock
+export const vaAlRopero = x => x.categoria === 'Ropería' && esIngresoItem(x) && x.para.length > 0;
+
+export function disponibleEnLista(item, categoria) {
+  const entra = filasDelMismo({ categoria, productoId: item.id }, 'Ingreso').filter(o => !vaAlRopero(o)).reduce((s, o) => s + (o.cantidad || 0), 0);
   return redondear(disponible(item) + entra);
 }
 
@@ -2586,7 +2641,7 @@ export function guardarItem(modal, v) {
       return { [tipo]: String(listaPersona(tipo).find(d => d.nombre === leido.nombre)?.id ?? ''), [`${tipo}Nuevo`]: null };
     };
     Object.assign(x, base, merchVacioItem(), {
-      vence: esIngreso ? m.vence : undefined, donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '',
+      vence: esIngreso ? m.vence : undefined, donador: '', donadorNuevo: null, donadorDicho: '', actividad: '', para: [], destino: '', lugar: '', motivo: '',
       ...(esIngreso ? persona('proveedor') : persona('comprador')),
       costo: m.costo ?? null, costoMateriales: m.costoMateriales ?? null, taller: m.taller ?? '', loteCodigo: m.loteCodigo ?? '',
       precio: m.precio ?? null, igv: Boolean(m.igv), medioPago: m.medioPago ?? '', comprobanteTipo: m.comprobanteTipo, comprobanteNumero: m.comprobanteNumero,
@@ -2598,9 +2653,9 @@ export function guardarItem(modal, v) {
   // ropería: sin fecha (undefined: no se muestra "Sin fecha" en la lista)
   const vence = esIngreso && llevaVence(categoria) ? leerVencimiento(v) : undefined;
   const donador = esIngreso ? leerDonadorItem(v, x) : { donador: '', donadorNuevo: null, actividad: '' };
-  const { destino, lugar, para } = leerDestinoDe(categoria, esIngreso, v);
+  const { destino, lugar, motivo, para } = leerDestinoDe(categoria, esIngreso, v, cantidad);
 
-  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para, destino, lugar, borrador: null });
+  Object.assign(x, base, merchVacioItem(), { vence, ...donador, donadorDicho: '', para, destino, lugar, motivo, borrador: null });
 
   abrirLista();
 }
@@ -2692,7 +2747,7 @@ async function guardarFilas(modal) {
 
       const filas = await enviarMovimientos(item, {
         tipo: tipo === 'Salida' ? 'salida' : 'ingreso', cantidad: x.cantidad, vence: x.vence ?? null,
-        donador, actividad: donador ? x.actividad : '', para: x.para, destino: x.destino || undefined, lugar: x.lugar, observaciones: x.observaciones, canal: x.origen, inicial: nuevo, ...merch,
+        donador, actividad: donador ? x.actividad : '', para: x.para, destino: x.destino || undefined, lugar: x.lugar, motivo: x.motivo || undefined, observaciones: x.observaciones, canal: x.origen, inicial: nuevo, ...merch,
         // la proxima vez el codigo ya se reconoce
         ...(x.codigoBarras && !productoPorCodigo(x.codigoBarras) && { codigo_barras: x.codigoBarras }),
       });
@@ -2768,6 +2823,7 @@ export async function cargarDatosDesdeDB({ silencioso = false, aplicar = () => t
       getProveedoresAPI(),
       getCompradoresAPI(),
       getResidentesAPI(),
+      getMinimosRoperiaAPI(),
     ]);
 
     // si algo falla se avisa (lo que no cargo queda como estaba)
@@ -2775,7 +2831,7 @@ export async function cargarDatosDesdeDB({ silencioso = false, aplicar = () => t
       mostrarToast('No se pudo conectar con el servidor. Algunos datos no se cargaron.');
     }
     if (!aplicar()) return;
-    const [respuestaInv, respuestaHist, respuestaDon, respuestaUsu, respuestaProv, respuestaComp, respuestaRes] = resultados.map(r => (r.status === 'fulfilled' ? r.value : null));
+    const [respuestaInv, respuestaHist, respuestaDon, respuestaUsu, respuestaProv, respuestaComp, respuestaRes, respuestaMin] = resultados.map(r => (r.status === 'fulfilled' ? r.value : null));
 
     if (respuestaInv) {
       const documentos = Array.isArray(respuestaInv) ? respuestaInv : (respuestaInv.docs || []);
@@ -2787,6 +2843,7 @@ export async function cargarDatosDesdeDB({ silencioso = false, aplicar = () => t
     }
 
     // Ropería > Tallas
+    if (respuestaMin) estado.minimosRoperia = { ...minimosIniciales, ...respuestaMin };
     if (Array.isArray(respuestaRes)) estado.residentes = respuestaRes.map(residenteDesdeDoc).sort(ordenResidentes);
 
     // historial

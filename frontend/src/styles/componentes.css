@@ -601,6 +601,97 @@
   outline-offset: 2px;
 }
 
+/* "Ya no sirve": sola en su fila */
+.destino:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.tres-columnas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.prenda-nino {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid #e5eae8;
+  border-radius: 14px;
+}
+
+.prenda-nino legend {
+  padding: 0 6px;
+  font-weight: 700;
+  font-size: 12px;
+  color: #b0437a;
+}
+
+.prenda-nino-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.prenda-nino-campos.con-tipo {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.5fr);
+}
+
+.prenda-nino small {
+  display: block;
+  margin-top: 8px;
+}
+
+.roperia-minimos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #6f7e79;
+}
+
+.roperia-minimos b {
+  font-weight: 600;
+  color: #17211f;
+}
+
+.roperia-minimos .link {
+  margin-left: 0;
+}
+
+.campo .campo-error {
+  font-weight: 600;
+  color: #c1423c;
+}
+
+.reparto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #effaf5;
+  color: #1f7355;
+  font-size: 13px;
+}
+
+.reparto b {
+  display: block;
+}
+
+.reparto > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+
+.reparto.no-alcanza {
+  background: #fff4e8;
+  color: #a35a12;
+}
+
 .aviso-ropero {
   margin: 8px 0 0;
   font-weight: 500;
@@ -1390,6 +1481,22 @@
   border-radius: 14px;
   background: #fff;
   text-align: left;
+}
+
+.opcion-con-descartar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.opcion-con-descartar .opcion-agregar {
+  flex: 1;
+  min-width: 0;
+}
+
+.opcion-con-descartar .btn-cerrar {
+  flex-shrink: 0;
+  margin-left: 0;
 }
 
 .opcion-agregar:hover {
@@ -4421,19 +4528,6 @@ button.uf-usuario:hover b {
   padding: 10px 16px;
 }
 
-.pedido-celular {
-  display: none;
-}
-
-.pedido-grupo {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 0;
-  border-top: 1px solid #f2f5f4;
-}
-
-.pedido-grupo-titulo,
 .detalle-titulo {
   margin: 0;
   font-size: 11px;
@@ -4441,37 +4535,13 @@ button.uf-usuario:hover b {
   color: #8b9a95;
 }
 
-.pedido-etiquetas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.pedido-etiqueta {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: #f7faf9;
-  border: 1px solid #e5eae8;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.pedido-etiqueta small,
 .pedido-fila small {
   font-size: 12px;
   font-weight: 500;
   color: #6f7e79;
 }
 
-.pedido-celular .btn {
-  width: 100%;
-  margin-top: 6px;
-  padding: 12px;
-  font-size: 13px;
-}
-
-.pedido-fila,
-.talla-stock {
+.pedido-fila {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -4546,18 +4616,12 @@ button.uf-usuario:hover b {
   white-space: nowrap;
 }
 
-.talla-persona .talla-persona-otro {
-  color: #b9691b;
-}
-
-.talla-stock {
-  border-bottom: 0;
+.talla-alcanza {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-weight: 600;
   font-size: 13px;
-}
-
-.talla-stock-para {
-  font-weight: 500;
-  color: #6f7e79;
 }
 
 .talla-vacia-texto {
@@ -4595,13 +4659,29 @@ button.uf-usuario:hover b {
 }
 
 .btn-solo-falta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 7px 12px;
+  white-space: nowrap;
   border: 1px solid #e0e7e4;
   border-radius: 10px;
   background: #fff;
   color: #3d4b46;
   font-weight: 600;
   font-size: 12px;
+}
+
+.btn-solo-falta b {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fbeceb;
+  color: #c1423c;
+  font-size: 11px;
+}
+
+.btn-solo-falta.activo b {
+  background: #fff;
 }
 
 .btn-solo-falta.activo {
@@ -4629,6 +4709,36 @@ button.uf-usuario:hover b {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 18px;
+}
+
+/* botones para cambiar de cuadro: solo en celular */
+.cuadros-roperia {
+  display: none;
+}
+
+/* con el cuadro de Otros son cuatro: de dos en dos, y en fila solo si la pantalla es ancha */
+@media (min-width: 768px) {
+  .roperia-grupos.con-otros {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1500px) {
+  .roperia-grupos.con-otros {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.falta-fila .pastilla {
+  white-space: nowrap;
+}
+
+.ver-otros {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  text-align: center;
 }
 
 /* para quienes es: debajo, a todo el ancho */
@@ -4659,7 +4769,7 @@ button.uf-usuario:hover b {
 
 .falta-fila {
   display: grid;
-  grid-template-columns: 1.7fr 0.9fr 0.6fr 1.1fr;
+  grid-template-columns: minmax(0, 1.5fr) 74px minmax(0, 0.5fr) minmax(0, 1.1fr);
   gap: 8px;
   align-items: center;
   padding: 10px 20px;
@@ -4670,7 +4780,7 @@ button.uf-usuario:hover b {
 
 .tallas-fila {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 60px 1fr 1fr 1.2fr;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr 1.2fr;
   gap: 12px;
   align-items: center;
   padding: 12px 20px;
@@ -4753,4 +4863,30 @@ button.uf-usuario:hover b {
 
 .tallas-barra .btn {
   flex: none;
+}
+
+/* si no entra todo en una linea, baja "Les falta" y no "+ Agregar" */
+@media (max-width: 900px) {
+  .tallas-barra .btn-solo-falta {
+    order: 1;
+  }
+}
+
+@media (max-width: 1070px) {
+  .menu-fijo .tallas-barra .btn-solo-falta {
+    order: 1;
+  }
+}
+
+.falta-fila.fila-titulos {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* campo con un valor que no se puede guardar */
+.campo input[aria-invalid="true"],
+.campo textarea[aria-invalid="true"],
+.campo input.excede {
+  border-color: #e6a9a5;
+  background: #fdf5f4;
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   nombrePrenda, unidadPrenda, ordenTallas, necesidades, textoPedido, residenteDesdeDoc, nombreConGrupo, textoQuienes, nombreFila,
-  notaFalta, pedidoPorPrenda, resumenPedido, faltanPorResidente, opcionesPorCasa,
+  notaFalta, pedidoPorPrenda, resumenPedido, faltanPorResidente, opcionesPorCasa, textoMinimos, textoAlcanza, tallaLibre, vieneEnPares, ninosDelGrupo, reparto, otrasPrendas, pedidoRoperia,
 } from '../src/logica/roperia.js';
 import { categoriaDeBase, colorCategoria, inventarioDe, textoPresentacion } from '../src/logica/comunes.js';
 
@@ -79,7 +79,8 @@ test('una fila por talla: el tipo es una preferencia, si no hay se le da otro de
   assert.deepEqual(calzado.filas.map(f => [f.talla, f.usan, f.hay, f.estado]), [['36', 1, 1, 'justo'], ['40', 1, 1, 'justo']]);
   assert.equal(notaFalta(calzado.filas[0]), 'Beto prefiere botines de caña alta');
   assert.deepEqual(textoPedido([pantalones, calzado]), []);
-  assert.deepEqual([...faltanPorResidente([pantalones, calzado])], []);
+  // no tienen, aunque haya guardado para darles
+  assert.deepEqual([...faltanPorResidente([pantalones, calzado]).keys()], ['a', 'b', 'c']);
 });
 
 test('sin nada de su talla: falta, con su preferencia anotada', () => {
@@ -161,4 +162,99 @@ test('lista de niños agrupada por casa', () => {
     [null, 'Nazarenos'], ['Luis (Nazarenos)', 'Luis'],
     [null, 'Sin grupo'], ['Pepe', 'Pepe'],
   ]);
+});
+
+test('mínimo por niño: falta la diferencia con lo que ya tiene', () => {
+  const minimos = { polo: 3, pantalon: 2, calzado: 1 };
+  const residentes = [
+    { _id: 'm', nombre: 'Mateo', polo: 'S', tiene: { polo: 1 } },
+    { _id: 'b', nombre: 'Bruno', polo: 'S', tiene: { polo: 3 } },
+    { _id: 'l', nombre: 'Luis', polo: 'S' },
+  ].map(residenteDesdeDoc);
+  const fila = hay => necesidades(residentes, hay ? [{ prenda: 'polo', talla: 'S', cantidad: hay }] : [], minimos)[0].filas[0];
+  // Mateo 2, Bruno ninguna, Luis 3
+  const sin = fila(0);
+  assert.deepEqual([sin.necesitan, sin.hay, sin.faltan], [5, 0, 5]);
+  assert.deepEqual(sin.quienes.map(q => [q.nombre, q.necesita, q.faltan, q.cubierto]), [['Mateo', 2, 2, false], ['Bruno', 0, 0, true], ['Luis', 3, 3, false]]);
+  // la primera es para quien no tiene ninguna
+  assert.deepEqual(fila(1).quienes.map(q => q.faltan), [2, 0, 2]);
+  assert.deepEqual(fila(3).quienes.map(q => q.faltan), [1, 0, 1]);
+  assert.deepEqual([fila(5).estado, fila(6).estado, fila(6).sobran], ['justo', 'sobra', 1]);
+  assert.deepEqual([...faltanPorResidente(necesidades(residentes, [], minimos)).keys()], ['m', 'l']);
+  assert.deepEqual(textoPedido(necesidades(residentes, [], minimos)), ['5 polos talla S']);
+});
+
+test('con el mínimo en 0 no se pide, y quien ya tiene de más no resta a los otros', () => {
+  const residentes = [{ _id: 'm', nombre: 'Mateo', polo: 'S', tiene: { polo: 9 } }, { _id: 'l', nombre: 'Luis', polo: 'S' }].map(residenteDesdeDoc);
+  assert.equal(necesidades(residentes, [], { polo: 0, pantalon: 0, calzado: 0 })[0].filas[0].estado, 'justo');
+  assert.equal(necesidades(residentes, [], { polo: 3, pantalon: 2, calzado: 1 })[0].filas[0].faltan, 3);
+  assert.equal(textoMinimos({ polo: 3, pantalon: 2, calzado: 1 }), '3 polos · 2 pantalones · 1 par de calzado');
+});
+
+test('la nota cuenta niños, no prendas', () => {
+  const residentes = [{ _id: 'c', nombre: 'Caro', pantalon: '28', pantalonTipo: 'overol' }, { _id: 'e', nombre: 'Eva', pantalon: '28' }].map(residenteDesdeDoc);
+  const f = necesidades(residentes, [], { polo: 3, pantalon: 2, calzado: 1 })[1].filas[0];
+  assert.equal(f.faltan, 4);
+  assert.equal(notaFalta(f), '1 prefiere overol');
+});
+
+test('polo: quien prefiere manga larga la recibe primero', () => {
+  const residentes = [{ _id: 'a', nombre: 'Ana', polo: 'S' }, { _id: 'b', nombre: 'Beto', polo: 'S', poloTipo: 'Manga larga' }].map(residenteDesdeDoc);
+  const [polos] = necesidades(residentes, [{ prenda: 'polo', talla: 'S', detalle: 'manga larga', cantidad: 1 }]);
+  assert.deepEqual(polos.filas[0].quienes.map(q => [q.nombre, q.cubierto]), [['Ana', false], ['Beto', true]]);
+  assert.deepEqual(textoPedido(necesidades(residentes, [])), ['2 polos talla S (1 manga larga)']);
+});
+
+test('en "Otro" se escribe libre: frazadas, toallas, medias...', () => {
+  const nombre = (detalle, talla) => nombrePrenda({ prenda: 'otro', detalle, talla });
+  assert.equal(nombre('toalla', 'grande'), 'Toalla grande');
+  assert.equal(nombre('Frazada', ' 2  plazas '), 'Frazada 2 plazas');
+  assert.equal(nombre('Medias', '38-40'), 'Medias talla 38-40');
+  assert.equal(nombre('Ropa interior', 'xl'), 'Ropa interior talla XL');
+  assert.equal(nombre('Mochila', ''), 'Mochila');
+  assert.deepEqual([unidadPrenda('otro', 'pares'), unidadPrenda('otro', ''), unidadPrenda('polo', 'pares')], ['pares', 'unidades', 'unidades']);
+  assert.deepEqual(['medias', 'Guantes de lana', 'Frazada', 'Mediana'].map(vieneEnPares), [true, true, false, false]);
+  assert.deepEqual(['s', 'Grande', '28'].map(tallaLibre), ['S', 'Grande', '28']);
+  const texto = talla => textoPresentacion({ prenda: 'otro', talla, detalle: 'Frazada' });
+  assert.deepEqual([texto('2 plazas'), texto('M'), texto('')], ['2 plazas', 'Talla M', 'Sin talla']);
+});
+
+test('para cuántos alcanza, sin decir a quién', () => {
+  const residentes = ['Ana', 'Beto', 'Caro', 'Dani', 'Eva'].map(nombre => residenteDesdeDoc({ _id: nombre, nombre, polo: 'M' }));
+  const texto = (hay, lista = residentes) => textoAlcanza(necesidades(lista, [{ prenda: 'polo', talla: 'M', cantidad: hay }])[0].filas[0]);
+  assert.equal(texto(3), 'Hay 3: alcanza para 3 niños y falta para 2');
+  assert.equal(texto(0), 'No hay: falta para 5 niños');
+  assert.equal(texto(7), 'Hay 7: alcanza para los 5 niños que necesitan');
+  assert.equal(texto(2, residentes.slice(0, 1)), 'Hay 2: alcanza para el niño que necesita');
+  assert.equal(texto(2, [residenteDesdeDoc({ _id: 'a', nombre: 'Ana', polo: 'M', tiene: { polo: 1 } })]), 'Todos ya tienen. Hay 2 de reserva');
+  assert.equal(texto(2, []), 'Hay 2 y nadie usa esta talla');
+});
+
+test('salida para un grupo: cuántos niños son y cuánto le toca a cada uno', () => {
+  const residentes = [['Ana', 'Angelitos', 'M'], ['Beto', 'Angelitos', 'S'], ['Caro', 'Angelitos', 'M'], ['Dani', 'Josefinos', 'M']].map(([nombre, casa, polo]) => residenteDesdeDoc({ nombre, casa, polo }));
+  // las medias son para todos; el polo M, para los que usan M
+  assert.deepEqual(ninosDelGrupo(residentes, 'Angelitos', { prenda: 'otro', talla: '' }), { porTalla: false, cuantos: 3 });
+  assert.deepEqual(ninosDelGrupo(residentes, 'Angelitos', { prenda: 'polo', talla: 'M' }), { porTalla: true, cuantos: 2 });
+  assert.equal(ninosDelGrupo(residentes, 'Josefinos', { prenda: 'polo', talla: 'S' }).cuantos, 0);
+  assert.deepEqual(reparto(1, 5), { alcanza: false, texto: 'Con 1 no alcanza para todos' });
+  assert.equal(reparto(5, 5).texto, '1 para cada uno');
+  assert.equal(reparto(12, 5).texto, '2 para cada uno y sobran 2');
+  assert.equal(reparto(0, 5).texto, '');
+  // mas de lo que hay: no se reparte (se avisa en la cantidad)
+  assert.equal(reparto(20, 5, 8).texto, '');
+  assert.equal(reparto(5, 5, 8).texto, '1 para cada uno');
+});
+
+test('lo demás (frazadas, medias) se pide por su stock mínimo', () => {
+  const roperia = [
+    { id: 1, prenda: 'polo', talla: 'M', nombre: 'Polo talla M', cantidad: 0, minimo: 5, unidad: 'unidades' },
+    { id: 2, prenda: 'otro', detalle: 'Frazada', talla: '2 plazas', nombre: 'Frazada 2 plazas', cantidad: 2, minimo: 5, unidad: 'unidades' },
+    { id: 3, prenda: 'otro', detalle: 'Medias', talla: '', nombre: 'Medias', cantidad: 8, minimo: 9, unidad: 'pares' },
+    { id: 4, prenda: 'otro', detalle: 'Toalla', talla: '', nombre: 'Toalla', cantidad: 8, minimo: 2, unidad: 'unidades' },
+  ];
+  assert.deepEqual(otrasPrendas(roperia).map(o => [o.nombre, o.faltan]), [['Frazada 2 plazas', 3], ['Medias', 1], ['Toalla', 0]]);
+  const r = pedidoRoperia({ residentes: [residenteDesdeDoc({ _id: 'a', nombre: 'Ana', polo: 'M' })], roperia, minimosRoperia: { polo: 1, pantalon: 1, calzado: 1 } });
+  assert.equal(r.total, 5);
+  assert.deepEqual(r.lineas, ['1 polo talla M', 'Frazada 2 plazas: 3', 'Medias: 1 par']);
+  assert.equal(resumenPedido(r.pedido), '1 polo · 4 de otros');
 });

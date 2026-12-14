@@ -29,6 +29,8 @@ from .couchdb_service import (
     create_document,
     delete_document,
     get_document_by_id,
+    get_documents_by_type,
+    slug,
 )
 
 logger = logging.getLogger(__name__)
@@ -204,7 +206,8 @@ def _merch(funcion, *args):
         raise Rechazo(str(e))
 
 
-DESTINOS = ('hogar', 'grupo', 'ninos', 'lugar')
+# baja: la ropa ya no sirve (rota, vieja...)
+DESTINOS = ('hogar', 'grupo', 'ninos', 'lugar', 'baja')
 
 
 def _es_roperia(producto):
@@ -215,8 +218,8 @@ def _nombres(datos):
     return [_texto(n, 100) for n in (datos.get('para') or []) if isinstance(n, str) and n.strip()][:20]
 
 
-def _destino(datos):
-    para = _nombres(datos)
+def _destino(datos, cantidad):
+    para = list(dict.fromkeys(_nombres(datos)))
     destino = datos.get('destino') or ('ninos' if para else 'hogar')
     if destino not in DESTINOS:
         raise Rechazo('Elige a dónde va la salida')
@@ -227,6 +230,14 @@ def _destino(datos):
         raise Rechazo('Escribe a qué lugar va')
     if destino == 'ninos' and not para:
         raise Rechazo('Elige para quién es')
+    # a cada niño se le cuenta lo que recibio: tiene que poder repartirse igual
+    if destino == 'ninos' and cantidad % len(para):
+        raise Rechazo(f'{_num(cantidad)} no se puede repartir igual entre {len(para)} niños: registra una salida para cada uno')
+    if destino == 'baja':
+        motivo = _texto(datos.get('motivo'), 60)
+        if not motivo:
+            raise Rechazo('Elige por qué ya no sirve')
+        return {'destino': destino, 'lugar': '', 'para': [], 'motivo': motivo}
     return {'destino': destino, 'lugar': lugar, 'para': para if destino == 'ninos' else []}
 
 
@@ -278,7 +289,7 @@ def _salida(producto, datos):
             + (f' ({_num(vencida)} vencidos no cuentan)' if vencida else '')
             + ' (otra persona pudo registrar una salida al mismo tiempo)', producto)
     extra = _merch(merch.extra_salida, producto, datos, cantidad) if merch.es_merch(producto) else {}
-    destino = _destino(datos) if _es_roperia(producto) else {'para': [] if extra else _nombres(datos)}
+    destino = _destino(datos, cantidad) if _es_roperia(producto) else {'para': [] if extra else _nombres(datos)}
     usados = _descontar(_plan(producto, cantidad))
     producto['cantidad'] = _redondear(float(producto.get('cantidad') or 0) - cantidad)
     movimiento = {'movimiento': 'Salida', 'cantidad': cantidad, **destino, 'lotes': usados, **extra}
@@ -368,6 +379,39 @@ def _respuesta_rechazo(e):
     return Response({'error': e.mensaje, **({'producto': e.producto} if e.producto else {})}, status=e.status)
 
 
+def _sumar_a_ninos(producto, movimiento):
+    """Suma la ropa entregada a lo que tiene cada niño de Tallas. Devuelve los que cambiaron.
+    La entrega ya esta guardada: si esto falla no se deshace (la cuenta se corrige a mano en Tallas)."""
+    prenda = producto.get('prenda')
+    para = movimiento.get('para') or []
+    if movimiento.get('destino') not in ('ninos', 'ropero') or prenda not in categorias.PRENDAS_POR_NINO or not para:
+        return []
+    residentes, status = get_documents_by_type('residente')
+    if status != 200:
+        logger.error('Entrega de ropa sin contar en Tallas (%s): %s', status, movimiento.get('destino'))
+        return []
+    cada_uno = int(movimiento['cantidad'] // len(para))
+
+    def sumar(doc):
+        tiene = doc.get('tiene') or {}
+        return {'tiene': {**tiene, prenda: int(tiene.get(prenda) or 0) + cada_uno}}
+
+    cambiados = []
+    for nombre in para:
+        # "Mateo (Franciscos)"; sin grupo solo si no hay dos con ese nombre
+        clave = slug(nombre)
+        suyos = [r for r in residentes if slug(f"{r.get('nombre')} ({r.get('casa')})") == clave] \
+            or [r for r in residentes if slug(r.get('nombre')) == clave]
+        if len(suyos) != 1:
+            continue
+        doc, status = actualizar_con_reintento(suyos[0]['_id'], 'residente', sumar)
+        if status == 200:
+            cambiados.append(doc)
+        else:
+            logger.error('Entrega de ropa sin contar en Tallas (%s): %s', status, suyos[0]['_id'])
+    return cambiados
+
+
 class RegistrarMovimientoView(APIView):
     """POST movimientos/ { tipo: ingreso|salida|ajuste|baja, producto_id, ... }
     Responde { producto, movimiento } como quedaron guardados."""
@@ -419,7 +463,9 @@ class RegistrarMovimientoView(APIView):
                 return Response({'error': 'No se pudo guardar el movimiento: no se cambió el stock. Vuelve a intentarlo'}, status=502)
             guardados.append({**documento, '_id': guardado.get('id'), '_rev': guardado.get('rev')})
 
-        return Response({'producto': producto, 'movimiento': guardados[0], 'movimientos': guardados}, status=201)
+        residentes = _sumar_a_ninos(producto, guardados[-1])
+        return Response({'producto': producto, 'movimiento': guardados[0], 'movimientos': guardados,
+                         **({'residentes': residentes} if residentes else {})}, status=201)
 
 
 def _misma_presentacion(a, b):

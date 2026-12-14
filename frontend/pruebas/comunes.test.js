@@ -116,6 +116,7 @@ test('a dónde fue la ropa', () => {
   assert.equal(c.textoDetalle(salida({ destino: 'ninos', para: ['Mateo', 'Bruno'] })), 'Para Mateo y Bruno');
   assert.equal(c.textoDetalle(salida({ destino: 'ropero', para: ['Mateo (Franciscos)'] })), 'Al ropero de Mateo (Franciscos)');
   assert.equal(c.textoDetalle(salida({ destino: 'lugar', lugar: 'Cáritas', observaciones: 'en sacos' })), 'Donación a Cáritas · en sacos');
+  assert.equal(c.textoDetalle(salida({ destino: 'baja', motivo: 'Rota', observaciones: 'la del cierre' })), 'Ya no sirve: rota · la del cierre');
   assert.equal(c.textoDetalle(salida({})), '');
   assert.equal(c.textoDetalle({ movimiento: 'Ingreso', donador: 'Familia Torres', actividad: 'Padrino', para: ['Mateo'] }), 'Familia Torres · Padrino · para Mateo');
   assert.equal(c.textoDetalle({ movimiento: 'Ingreso', para: ['Mateo'] }), 'Compra del hogar · para Mateo');

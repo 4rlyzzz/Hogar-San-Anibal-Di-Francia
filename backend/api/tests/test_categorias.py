@@ -52,6 +52,29 @@ class InventariosNuevosTests(PruebaAPI):
         casaca = self.crear(categoria='Ropería', prenda='otro', talla='M', detalle='Casaca')
         self.assertEqual(self.couch.leer('producto', casaca.data['id'])['nombre'], 'Casaca talla M')
 
+    def test_otro_es_libre(self):
+        for detalle, talla, nombre, guardada in (
+            ('toalla', 'grande', 'Toalla grande', 'grande'),
+            ('Frazada', '1 plaza y media', 'Frazada 1 plaza y media', '1 plaza y media'),
+            ('Medias', '38-40', 'Medias talla 38-40', '38-40'),
+            ('Ropa interior', 'xl', 'Ropa interior talla XL', 'XL'),
+            ('Mochila', '', 'Mochila', ''),
+        ):
+            r = self.crear(categoria='Ropería', prenda='otro', detalle=detalle, talla=talla)
+            self.assertEqual(r.status_code, 201, r.data)
+            doc = self.couch.leer('producto', r.data['id'])
+            self.assertEqual((doc['nombre'], doc['talla']), (nombre, guardada))
+        self.assertEqual(self.crear(categoria='Ropería', prenda='mesa', talla='M').status_code, 400)
+
+    def test_otro_se_cuenta_en_unidades_o_pares(self):
+        for detalle, unidad, queda in (('Guantes', 'pares', 'pares'), ('Gorro', 'unidades', 'unidades'), ('Chalina', 'kg', 'unidades')):
+            r = self.crear(categoria='Ropería', prenda='otro', detalle=detalle, unidad=unidad)
+            self.assertEqual(r.status_code, 201, r.data)
+            self.assertEqual(self.couch.leer('producto', r.data['id'])['unidad'], queda)
+        # un polo siempre va en unidades
+        r = self.crear(categoria='Ropería', prenda='polo', talla='XL', unidad='pares')
+        self.assertEqual(self.couch.leer('producto', r.data['id'])['unidad'], 'unidades')
+
     def test_prenda_sin_datos(self):
         self.assertEqual(self.crear(categoria='Ropería', talla='M').status_code, 400)
         self.assertEqual(self.crear(categoria='Ropería', prenda='polo').status_code, 400)
@@ -106,10 +129,10 @@ class TallasTests(PruebaAPI):
         self.assertEqual(self.client.get('/api/residentes/').status_code, 401)
 
     def test_tipo_de_pantalon_y_calzado(self):
-        r = self.agregar(pantalonTipo='Overol', calzadoTipo='  botines de caña alta ')
+        r = self.agregar(poloTipo='Manga larga', pantalonTipo='Overol', calzadoTipo='  botines de caña alta ')
         self.assertEqual(r.status_code, 201, r.data)
         doc = self.couch.leer('residente', r.data['id'])
-        self.assertEqual((doc['pantalonTipo'], doc['calzadoTipo']), ('overol', 'botines de caña alta'))
+        self.assertEqual((doc['poloTipo'], doc['pantalonTipo'], doc['calzadoTipo']), ('manga larga', 'overol', 'botines de caña alta'))
         otro = self.couch.leer('residente', self.agregar(nombre='Hugo').data['id'])
         self.assertEqual((otro['pantalonTipo'], otro['calzadoTipo']), ('', ''))
 
@@ -268,3 +291,122 @@ class RoperiaDestinoTests(PruebaAPI):
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.data['movimientos'], [r.data['movimiento']])
         self.assertEqual(r.data['movimiento']['para'], [])
+
+
+class RoperiaPorNinoTests(PruebaAPI):
+    """Cuantas prendas tiene cada niño, el minimo del hogar y la ropa que ya no sirve."""
+
+    def setUp(self):
+        super().setUp()
+        self.entrar_como(self.admin)
+        self.polo = self.crear('polo', 'M')
+        self.mover('ingreso', cantidad=12)
+        self.mateo = self.nino('Mateo', 'Franciscos')
+        self.bruno = self.nino('Bruno', 'Franciscos')
+
+    def crear(self, prenda, talla, **datos):
+        r = self.client.post('/api/inventario/', {'categoria': 'Ropería', 'stock_minimo': 0, 'prenda': prenda, 'talla': talla, **datos}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data['id']
+
+    def nino(self, nombre, casa, **datos):
+        r = self.client.post('/api/residentes/', {'nombre': nombre, 'casa': casa, 'polo': 'M', 'pantalon': '28', **datos}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data['id']
+
+    def mover(self, tipo, **datos):
+        return self.client.post('/api/movimientos/', {'tipo': tipo, 'producto_id': self.polo, **datos}, format='json')
+
+    def tiene(self, doc_id):
+        return self.couch.leer('residente', doc_id)['tiene']
+
+    def editar(self, doc_id, **datos):
+        return self.client.put(f'/api/residentes/{doc_id}/', {'nombre': 'Mateo', 'casa': 'Franciscos', 'polo': 'M', 'pantalon': '28', **datos}, format='json')
+
+    def test_lo_entregado_se_suma_a_cada_nino(self):
+        self.assertEqual(self.tiene(self.mateo), {'polo': 0, 'pantalon': 0, 'calzado': 0})
+        r = self.mover('salida', cantidad=4, destino='ninos', para=['Mateo (Franciscos)', 'Bruno (Franciscos)'])
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual((self.tiene(self.mateo)['polo'], self.tiene(self.bruno)['polo']), (2, 2))
+        self.assertEqual({d['nombre']: d['tiene']['polo'] for d in r.data['residentes']}, {'Mateo': 2, 'Bruno': 2})
+
+    def test_donacion_directa_al_ropero_tambien_cuenta(self):
+        r = self.mover('ingreso', cantidad=3, para=['Mateo (Franciscos)'])
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(self.tiene(self.mateo)['polo'], 3)
+        self.assertEqual(self.tiene(self.bruno)['polo'], 0)
+        self.assertEqual(self.couch.leer('producto', self.polo)['cantidad'], 12)
+
+    def test_no_se_cuenta_lo_que_no_es_para_un_nino(self):
+        for datos in ({'destino': 'hogar'}, {'destino': 'grupo', 'lugar': 'Franciscos'}, {'destino': 'lugar', 'lugar': 'Cáritas'}, {'destino': 'baja', 'motivo': 'Rota'}):
+            r = self.mover('salida', cantidad=1, **datos)
+            self.assertEqual(r.status_code, 201, r.data)
+            self.assertNotIn('residentes', r.data)
+        self.assertEqual(self.tiene(self.mateo)['polo'], 0)
+
+    def test_dos_con_el_mismo_nombre_no_se_confunden(self):
+        otro = self.nino('Mateo', 'Angelitos')
+        self.mover('salida', cantidad=1, destino='ninos', para=['Mateo (Angelitos)'])
+        self.assertEqual((self.tiene(self.mateo)['polo'], self.tiene(otro)['polo']), (0, 1))
+        self.mover('salida', cantidad=1, destino='ninos', para=['Mateo'])
+        self.assertEqual((self.tiene(self.mateo)['polo'], self.tiene(otro)['polo']), (0, 1))
+
+    def test_tiene_que_repartirse_igual(self):
+        r = self.mover('salida', cantidad=3, destino='ninos', para=['Mateo (Franciscos)', 'Bruno (Franciscos)'])
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('repartir', r.data['error'])
+        self.assertEqual(self.couch.leer('producto', self.polo)['cantidad'], 12)
+
+    def test_si_falla_la_cuenta_la_entrega_queda_guardada(self):
+        self.couch.fallas[('PUT', 'casa_residentes')] = 500
+        r = self.mover('salida', cantidad=1, destino='ninos', para=['Mateo (Franciscos)'])
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertNotIn('residentes', r.data)
+        self.assertEqual(self.couch.leer('producto', self.polo)['cantidad'], 11)
+
+    def test_ya_no_sirve(self):
+        r = self.mover('salida', cantidad=2, destino='baja', motivo='Rota', para=['Mateo'])
+        self.assertEqual(r.status_code, 201, r.data)
+        mov = r.data['movimiento']
+        self.assertEqual((mov['destino'], mov['motivo'], mov['para'], mov['saldo']), ('baja', 'Rota', [], 10))
+        r = self.mover('salida', cantidad=2, destino='baja')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('no sirve', r.data['error'])
+
+    def test_se_corrige_a_mano_sin_pisar_una_entrega(self):
+        self.mover('salida', cantidad=2, destino='ninos', para=['Mateo (Franciscos)'])
+        # edita la nota con la pantalla vieja: no manda cuantos tiene
+        self.assertEqual(self.editar(self.mateo, nota='x').status_code, 200)
+        self.assertEqual(self.tiene(self.mateo)['polo'], 2)
+        self.assertEqual(self.editar(self.mateo, tiene={'polo': 1}).data['tiene'], {'polo': 1, 'pantalon': 0, 'calzado': 0})
+
+    def test_al_cambiar_de_talla_empieza_de_cero(self):
+        self.editar(self.mateo, tiene={'polo': 3, 'pantalon': 2})
+        self.assertEqual(self.editar(self.mateo, polo='L').data['tiene'], {'polo': 0, 'pantalon': 2, 'calzado': 0})
+        # si se dice cuantas tiene de la talla nueva, vale eso
+        self.assertEqual(self.editar(self.mateo, polo='XL', tiene={'polo': 1}).data['tiene']['polo'], 1)
+
+    def test_cantidades_invalidas(self):
+        for malo in ({'polo': -1}, {'polo': 100}, {'polo': '2'}, {'polo': 1.5}, {'polo': True}, [1]):
+            self.assertEqual(self.editar(self.mateo, tiene=malo).status_code, 400, malo)
+
+    def test_los_de_antes_no_tienen_cuenta(self):
+        viejo = self.couch.poner('residente', {'_id': 'residente:x:luis', 'nombre': 'Luis', 'casa': 'Josefinos', 'polo': 'M'})
+        self.mover('salida', cantidad=1, destino='ninos', para=['Luis (Josefinos)'])
+        self.assertEqual(self.tiene(viejo['_id']), {'polo': 1})
+
+    def test_minimo_por_nino(self):
+        url = '/api/roperia/minimos/'
+        self.assertEqual(self.client.get(url).data, {'polo': 1, 'pantalon': 1, 'calzado': 1})
+        for n in (4, 5):
+            r = self.client.put(url, {'polo': n, 'pantalon': 3, 'calzado': 1}, format='json')
+            self.assertEqual(r.status_code, 200, r.data)
+            self.assertEqual(self.client.get(url).data, {'polo': n, 'pantalon': 3, 'calzado': 1})
+        self.assertEqual(self.client.put(url, {'polo': 4}, format='json').status_code, 400)
+        # no aparece como si fuera un niño
+        self.assertEqual({r['nombre'] for r in self.client.get('/api/residentes/').data}, {'Mateo', 'Bruno'})
+
+    def test_solo_un_administrador_cambia_el_minimo(self):
+        self.entrar_como(self.usuario)
+        self.assertEqual(self.client.get('/api/roperia/minimos/').status_code, 200)
+        self.assertEqual(self.client.put('/api/roperia/minimos/', {'polo': 4, 'pantalon': 3, 'calzado': 1}, format='json').status_code, 403)

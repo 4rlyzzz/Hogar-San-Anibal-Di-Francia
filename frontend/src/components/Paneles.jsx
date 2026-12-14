@@ -220,7 +220,7 @@ function textoCampo(campo, valor, fila) {
   return String(valor);
 }
 
-const destinoAparte = fila => ['hogar', 'grupo', 'lugar'].includes(fila.destino);
+const destinoAparte = fila => ['hogar', 'grupo', 'lugar', 'baja'].includes(fila.destino);
 
 // solo los campos para leer, en este orden (los internos como producto_id o canal no se muestran)
 function DatosMovimiento({ fila }) {
@@ -228,7 +228,9 @@ function DatosMovimiento({ fila }) {
   const filas = Object.keys(etiquetasMovimiento)
     .map(campo => [campo, campo === 'destino' && !destinoAparte(fila) ? '' : fila[campo]])
     .filter(([, valor]) => valor !== '' && valor != null && !(Array.isArray(valor) && !valor.length))
-    .filter(([campo]) => fila.igv || (campo !== 'subtotal' && campo !== 'montoIgv'));
+    .filter(([campo]) => fila.igv || (campo !== 'subtotal' && campo !== 'montoIgv'))
+    // ya se lee en "A dónde fue": "Ya no sirve: rota"
+    .filter(([campo]) => campo !== 'motivo' || fila.destino !== 'baja');
   if (filas.length === 0) return null;
   return (
     <dl className="mov-datos">

@@ -306,12 +306,8 @@ class InventarioListCreateView(APIView):
                 prenda = categorias.prenda_desde(datos)
             except ValueError as e:
                 return Response({'error': str(e)}, status=400)
-            if prenda['prenda'] == 'otro' and not prenda['detalle']:
-                return Response({'error': 'Escribe qué prenda es (ej. Casaca)'}, status=400)
-            base = prenda['detalle'] if prenda['prenda'] == 'otro' else categorias.PRENDAS[prenda['prenda']]
-            extra = '' if prenda['prenda'] == 'otro' else f" {prenda['detalle']}"
-            doc_data.update(prenda, nombre=f"{base} talla {prenda['talla']}{extra}".strip()[:60],
-                            unidad='pares' if prenda['prenda'] == 'calzado' else 'unidades',
+            doc_data.update(prenda, nombre=categorias.nombre_prenda(prenda),
+                            unidad=categorias.unidad_prenda(prenda['prenda'], datos.get('unidad')),
                             envase=None, contenido=None, medida=None)
 
         if not doc_data['nombre']:
@@ -769,6 +765,7 @@ def _residente_desde(datos):
         'nombre': nombre_propio(categorias.texto(datos.get('nombre'), 60)),
         'casa': nombre_propio(categorias.texto(datos.get('casa'), 30)),
         'polo': talla('polo'),
+        'poloTipo': categorias.texto(datos.get('poloTipo'), LARGO_TIPO).lower(),
         'pantalon': talla('pantalon'),
         'pantalonTipo': categorias.texto(datos.get('pantalonTipo'), LARGO_TIPO).lower(),
         # vacio = no usa (o no requiere) esa prenda
@@ -781,6 +778,23 @@ def _residente_desde(datos):
     if not doc['casa']:
         raise DatoInvalido('Falta el grupo')
     return doc
+
+
+def _prendas_desde(datos, que):
+    """{'polo': 2} -> solo las prendas que se cuentan, enteras de 0 a 99. Lanza DatoInvalido."""
+    if datos is None:
+        return {}
+    if not isinstance(datos, dict):
+        raise DatoInvalido(f'{que} no es válido')
+    cuantas = {}
+    for prenda in categorias.PRENDAS_POR_NINO:
+        n = datos.get(prenda)
+        if n is None:
+            continue
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 99:
+            raise DatoInvalido(f'{que}: pon un número entero de 0 a 99')
+        cuantas[prenda] = n
+    return cuantas
 
 
 def _residente_repetido(nombre, casa, excepto=None):
@@ -807,6 +821,7 @@ class ResidentesListCreateView(APIView):
     def post(self, request):
         try:
             doc = _residente_desde(request.data)
+            doc['tiene'] = {**dict.fromkeys(categorias.PRENDAS_POR_NINO, 0), **_prendas_desde(request.data.get('tiene'), 'Cuántas tiene')}
         except DatoInvalido as e:
             return Response({'error': str(e)}, status=400)
         repetido = _residente_repetido(doc['nombre'], doc['casa'])
@@ -829,6 +844,7 @@ class ResidenteDetailView(APIView):
     def put(self, request, doc_id):
         try:
             cambios = _residente_desde(request.data)
+            tiene = _prendas_desde(request.data.get('tiene'), 'Cuántas tiene')
         except DatoInvalido as e:
             return Response({'error': str(e)}, status=400)
         repetido = _residente_repetido(cambios['nombre'], cambios['casa'], excepto=doc_id)
@@ -836,7 +852,14 @@ class ResidenteDetailView(APIView):
             return Response({'error': 'Error al consultar la base de datos'}, status=503)
         if repetido:
             return Response({'error': f"{cambios['nombre']} ya está en {cambios['casa']}"}, status=409)
-        data, status_code = actualizar_con_reintento(doc_id, 'residente', lambda doc: cambios)
+
+        def cambiar(doc):
+            # la ropa de la talla anterior ya no le queda: empieza de 0 (si no se dijo cuantas tiene)
+            # lo que no se cambio aqui se deja: pudo sumarse una entrega mientras se editaba
+            crecio = {p: 0 for p in categorias.PRENDAS_POR_NINO if doc.get(p) and doc[p] != cambios[p]}
+            return {**cambios, 'tiene': {**(doc.get('tiene') or {}), **crecio, **tiene}}
+
+        data, status_code = actualizar_con_reintento(doc_id, 'residente', cambiar)
         return Response(data, status=status_code)
 
     def delete(self, request, doc_id):
@@ -847,3 +870,36 @@ class ResidenteDetailView(APIView):
             return Response({'error': "Se requiere '_rev' para eliminar"}, status=400)
         data, status_code = delete_document(doc_id, rev, 'residente')
         return Response(data, status=status_code)
+
+
+# cuantas prendas debe tener cada niño: un solo documento para todo el hogar
+MINIMOS_ID = 'minimos:roperia'
+
+
+class MinimosRoperiaView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        doc, status_code = get_document_by_id(MINIMOS_ID, 'minimos')
+        if status_code not in (200, 404):
+            return Response(doc, status=status_code)
+        guardados = doc if status_code == 200 else {}
+        return Response({p: guardados.get(p, n) for p, n in categorias.MINIMOS_INICIALES.items()})
+
+    def put(self, request):
+        if getattr(request.user, 'rol', None) != 'Administrador':
+            return Response({'error': 'Solo administradores pueden cambiar el mínimo por niño'}, status=403)
+        try:
+            minimos = _prendas_desde(dict(request.data), 'El mínimo')
+        except DatoInvalido as e:
+            return Response({'error': str(e)}, status=400)
+        if set(minimos) != set(categorias.PRENDAS_POR_NINO):
+            return Response({'error': 'Falta el mínimo de una prenda'}, status=400)
+        data, status_code = actualizar_con_reintento(MINIMOS_ID, 'minimos', lambda doc: minimos)
+        if status_code == 404:
+            data, status_code = create_document({'tipo': 'minimos', **minimos}, MINIMOS_ID)
+            if status_code == 409:  # otra persona lo acaba de crear
+                data, status_code = actualizar_con_reintento(MINIMOS_ID, 'minimos', lambda doc: minimos)
+        if status_code not in (200, 201):
+            return Response({'error': 'No se pudo guardar el mínimo: vuelve a intentarlo'}, status=503)
+        return Response(minimos)
