@@ -5,7 +5,7 @@ import { pedidoRoperia } from '../logica/roperia.js';
 import { esMerch, soles } from '../logica/merch.js';
 import { irA, verProducto, cambiar } from '../acciones.js';
 import { nombreCategoria, colorVencimiento, textoCambio, diasParaVencer, porVencer, bajoMinimo, fechaDe, meses, inventarios, inventarioDe } from '../logica/comunes.js';
-import { calcularAlertas, itemSobrestock } from '../logica/alertas.js';
+import { calcularAlertas, riesgosSobrestock } from '../logica/alertas.js';
 import { Encabezado, TituloSeccion, Recuadro, clasesMovimiento } from '../components/Comunes.jsx';
 import { AlertaSobrestock } from '../components/AlertaSobrestock.jsx';
 import { FilaAlerta, GruposAlertas } from '../components/Alertas.jsx';
@@ -261,8 +261,8 @@ function Grafico({ estado }) {
 
 // ---------- sobrestock ----------
 function PanelSobrestock({ estado }) {
-  const item = itemSobrestock(estado);
-  if (item) return <AlertaSobrestock item={item} />;
+  const riesgos = riesgosSobrestock(estado);
+  if (riesgos.length) return <AlertaSobrestock riesgo={riesgos[0]} otros={riesgos.length - 1} />;
 
   // sin riesgo: lo proximo en vencer
   const proximos = inventarios.flatMap(({ categoria, lista }) => estado[lista].map(item => ({ item, categoria })))
@@ -343,8 +343,9 @@ function ResumenAlertas({ estado }) {
     });
     irA('Alertas');
   };
-  // el sobrestock ya tiene su recuadro arriba
-  const primeras = alertas.filter(a => a.tipo !== 'Sobrestock').slice(0, 3);
+  // el producto del recuadro de sobrestock ya se ve arriba
+  const enRecuadro = riesgosSobrestock(estado)[0]?.item;
+  const primeras = alertas.filter(a => a.item !== enRecuadro).slice(0, 3);
 
   return (
     <div className="panel">
