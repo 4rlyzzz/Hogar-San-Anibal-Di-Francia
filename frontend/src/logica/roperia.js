@@ -44,17 +44,58 @@ export const tiposCalzado = ['zapatillas', 'zapatos', 'botines', 'botines de ca�
 export const tiposDePrenda = { polo: tiposPolo, pantalon: tiposPantalon, calzado: tiposCalzado };
 const tipoNormal = t => limpio(t).toLowerCase();
 
-export const nombreConGrupo = r => (r.casa ? `${r.nombre} (${r.casa})` : r.nombre);
+// ---------- los niños: se guardan sus nombres y apellidos completos; en la pantalla, el primer nombre y el primer apellido ----------
+// igual que backend/api/categorias.py (nombre_corto, etiquetas_ninos)
+// "de la Cruz", "del Carpio", "San Martín": el primer apellido lleva sus particulas
+const particulas = new Set(['de', 'del', 'la', 'las', 'los', 'san', 'santa']);
 
-export function opcionesPorCasa(nombres) {
+// ('Mateo Alejandro', 'Quispe Mamani') -> 'Mateo Quispe'; ('Ana', 'de la Cruz Rojas') -> 'Ana de la Cruz'
+// sin apellidos (los de antes): el nombre como esta
+export function nombreCorto(nombre, apellidos = '') {
+  const nombres = limpio(nombre).split(' ').filter(Boolean);
+  const suyos = limpio(apellidos).split(' ').filter(Boolean);
+  if (!nombres.length || !suyos.length) return nombres.join(' ');
+  const primero = [];
+  for (const a of suyos) {
+    primero.push(a);
+    if (!particulas.has(a.toLowerCase())) break;
+  }
+  return `${nombres[0]} ${primero.join(' ')}`;
+}
+
+// 'QUISPE de la cruz' -> 'Quispe de la Cruz' (como lo guarda el servidor)
+export const apellidosPropios = t => limpio(t).split(' ').filter(Boolean)
+  .map(p => (particulas.has(p.toLowerCase()) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())).join(' ');
+
+// 'Mateo Alejandro Quispe Mamani'
+export const nombreCompleto = r => limpio(`${r.nombre ?? ''} ${r.apellidos ?? ''}`);
+
+// { id: 'Mateo Quispe' }: como se eligen y quedan en las salidas ("para").
+// Si dos tienen el mismo nombre corto, con su grupo: 'Mateo Quispe (Angelitos)'
+export function etiquetasNinos(residentes) {
+  const cortos = new Map(residentes.map(r => [r.id, nombreCorto(r.nombre, r.apellidos)]));
+  const veces = new Map();
+  for (const c of cortos.values()) veces.set(c.toLowerCase(), (veces.get(c.toLowerCase()) ?? 0) + 1);
+  return new Map(residentes.map(r => {
+    const corto = cortos.get(r.id);
+    return [r.id, veces.get(corto.toLowerCase()) > 1 && r.casa ? `${corto} (${r.casa})` : corto];
+  }));
+}
+
+// los nombres agrupados por casa, para elegir de una lista. residentes: los de Tallas (de ahi sale su casa);
+// los que no estan ahi (personas de fuera, o "Mateo (Franciscos)" de antes) van con la casa que digan, o en "Otros"
+export function opcionesPorCasa(nombres, residentes = []) {
+  const etiquetas = etiquetasNinos(residentes);
+  const suyo = new Map(residentes.map(r => [etiquetas.get(r.id), r]));
   const grupos = new Map();
   for (const n of nombres) {
+    const r = suyo.get(n);
     const partes = n.match(/^(.+) \((.+)\)$/);
-    const casa = partes?.[2] ?? 'Sin grupo';
+    const casa = (r ? r.casa : partes?.[2]) || 'Otros';
     if (!grupos.has(casa)) grupos.set(casa, []);
-    grupos.get(casa).push([n, partes?.[1] ?? n]);
+    grupos.get(casa).push([n, r ? nombreCorto(r.nombre, r.apellidos) : partes?.[1] ?? n]);
   }
-  const lugar = c => (c === 'Sin grupo' ? 2 : casasSugeridas.includes(c) ? 0 : 1);
+  const lugar = c => (c === 'Otros' ? 2 : casasSugeridas.includes(c) ? 0 : 1);
   return [...grupos]
     .sort(([a], [b]) => lugar(a) - lugar(b) || casasSugeridas.indexOf(a) - casasSugeridas.indexOf(b) || a.localeCompare(b))
     .flatMap(([casa, lista]) => [[null, casa], ...lista.sort((a, b) => a[1].localeCompare(b[1]))]);
@@ -66,6 +107,7 @@ export function residenteDesdeDoc(doc) {
     id: doc._id || doc.id,
     _rev: doc._rev,
     nombre: doc.nombre || '',
+    apellidos: doc.apellidos || '',
     casa: doc.casa || '',
     polo: tallaNormal(doc.polo),
     poloTipo: tipoNormal(doc.poloTipo),
@@ -80,7 +122,7 @@ export function residenteDesdeDoc(doc) {
 }
 
 // por casa y luego por nombre
-export const ordenResidentes = (a, b) => a.casa.localeCompare(b.casa) || a.nombre.localeCompare(b.nombre);
+export const ordenResidentes = (a, b) => a.casa.localeCompare(b.casa) || nombreCompleto(a).localeCompare(nombreCompleto(b));
 
 // S antes que M, 28 antes que 30; lo demas por orden alfabetico
 const letras = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
@@ -118,7 +160,7 @@ export function necesidades(residentes, productos, minimos = minimosIniciales) {
       const tiene = r.tiene?.[prenda] ?? 0;
       const minimo = minimos[prenda] ?? 1;
       fila(talla).personas.push({
-        id: r.id, nombre: r.nombre, casa: r.casa || '', nota: r.nota || '', tipo: tipoNormal(r[`${prenda}Tipo`]),
+        id: r.id, nombre: nombreCorto(r.nombre, r.apellidos), casa: r.casa || '', nota: r.nota || '', tipo: tipoNormal(r[`${prenda}Tipo`]),
         tiene, minimo, necesita: Math.max(0, minimo - tiene),
       });
     }

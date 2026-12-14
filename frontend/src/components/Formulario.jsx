@@ -397,8 +397,9 @@ export function CampoPara({ ninos = [], inicial = [], textos = 'salud', alElegir
     if (conOtro) otro.current.focus();
   }, [conOtro]);
 
-  const conCasa = textos !== 'salud';
-  const opciones = [['', t.general], ...(conCasa ? opcionesPorCasa(ninos) : ninos.map(n => [n, n])), ['otro', t.otro]];
+  // los niños de Tallas, por grupo (en Salud tambien las otras personas que ya se escribieron, en "Otros")
+  const conCasa = textos !== 'salud' || estado.residentes.length > 0;
+  const opciones = [['', t.general], ...(conCasa ? opcionesPorCasa(ninos, estado.residentes) : ninos.map(n => [n, n])), ['otro', t.otro]];
   const mostrado = elegidos.length ? elegidos : [''];
 
   // elegir "uso general" quita a los niños, y elegir un niño quita "uso general"
@@ -546,7 +547,7 @@ export function CampoParaNino({ ninos = [], inicial = '' }) {
   return (
     <div className="campo">
       <label htmlFor="para">¿ES PARA UN NIÑO EN ESPECIAL? (OPCIONAL)</label>
-      <Desplegable id="para" name="para" buscar="Buscar niño" opciones={[['', 'No, va a Ropería'], ...opcionesPorCasa(ninos)]} valor={nino} onChange={setNino} textoBoton={() => nino || 'No, va a Ropería'} />
+      <Desplegable id="para" name="para" buscar="Buscar niño" opciones={[['', 'No, va a Ropería'], ...opcionesPorCasa(ninos, estado.residentes)]} valor={nino} onChange={setNino} textoBoton={() => nino || 'No, va a Ropería'} />
       {nino
         ? <p className="ajuste-diferencia sobra aviso-ropero">Va directo al ropero de {corto}</p>
         : <small>Si un padrino la trae para un niño, elígelo aquí.</small>}

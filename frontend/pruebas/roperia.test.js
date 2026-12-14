@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  nombrePrenda, unidadPrenda, ordenTallas, necesidades, textoPedido, residenteDesdeDoc, nombreConGrupo, textoQuienes, nombreFila,
+  nombrePrenda, unidadPrenda, ordenTallas, necesidades, textoPedido, residenteDesdeDoc, nombreCorto, etiquetasNinos, textoQuienes, nombreFila,
   notaFalta, pedidoPorPrenda, resumenPedido, faltanPorResidente, opcionesPorCasa, textoMinimos, textoAlcanza, tallaLibre, vieneEnPares, ninosDelGrupo, reparto, otrasPrendas, pedidoRoperia,
 } from '../src/logica/roperia.js';
 import { categoriaDeBase, colorCategoria, inventarioDe, textoPresentacion } from '../src/logica/comunes.js';
@@ -149,9 +149,21 @@ test('a quienes les falta, sin llenar la pantalla', () => {
   assert.equal(textoQuienes(['Ana', 'Beto', 'Caro', 'Dani', 'Eva']), 'Ana, Beto y 3 más');
 });
 
-test('en "para quién" de Ropería va el grupo (puede haber dos Gabriel)', () => {
-  assert.equal(nombreConGrupo({ nombre: 'Gabriel', casa: 'Franciscos' }), 'Gabriel (Franciscos)');
-  assert.equal(nombreConGrupo({ nombre: 'Gabriel', casa: '' }), 'Gabriel');
+test('se muestra el primer nombre y el primer apellido', () => {
+  assert.equal(nombreCorto('Mateo Alejandro', 'Quispe Mamani'), 'Mateo Quispe');
+  assert.equal(nombreCorto('Ana', 'de la Cruz Rojas'), 'Ana de la Cruz');
+  assert.equal(nombreCorto('Luis', 'San Martín Paredes'), 'Luis San Martín');
+  // los de antes, sin apellidos
+  assert.equal(nombreCorto('Juan Pablo', ''), 'Juan Pablo');
+});
+
+test('en "para quién" va el grupo solo si hay dos con el mismo nombre corto', () => {
+  const residentes = [
+    { _id: 'a', nombre: 'Gabriel', apellidos: 'Quispe Rojas', casa: 'Angelitos' },
+    { _id: 'b', nombre: 'Gabriel José', apellidos: 'Quispe Díaz', casa: 'Franciscos' },
+    { _id: 'c', nombre: 'Lucas', apellidos: 'Flores', casa: 'Angelitos' },
+  ].map(residenteDesdeDoc);
+  assert.deepEqual([...etiquetasNinos(residentes).values()], ['Gabriel Quispe (Angelitos)', 'Gabriel Quispe (Franciscos)', 'Lucas Flores']);
 });
 
 test('lista de niños agrupada por casa', () => {
@@ -160,7 +172,20 @@ test('lista de niños agrupada por casa', () => {
     [null, 'Angelitos'], ['Diego (Angelitos)', 'Diego'], ['Mateo (Angelitos)', 'Mateo'],
     [null, 'Franciscos'], ['Andrés (Franciscos)', 'Andrés'], ['Bruno (Franciscos)', 'Bruno'],
     [null, 'Nazarenos'], ['Luis (Nazarenos)', 'Luis'],
-    [null, 'Sin grupo'], ['Pepe', 'Pepe'],
+    [null, 'Otros'], ['Pepe', 'Pepe'],
+  ]);
+});
+
+test('lista de niños por casa con los de Tallas: se ve su nombre corto', () => {
+  const residentes = [
+    { _id: 'm', nombre: 'Mateo Alejandro', apellidos: 'Quispe Mamani', casa: 'Franciscos' },
+    { _id: 'd', nombre: 'Diego', apellidos: 'Huamán', casa: 'Angelitos' },
+  ].map(residenteDesdeDoc);
+  assert.deepEqual(opcionesPorCasa(['Mateo Quispe', 'Diego Huamán', 'Rosa (de fuera)', 'Pepe'], residentes), [
+    [null, 'Angelitos'], ['Diego Huamán', 'Diego Huamán'],
+    [null, 'Franciscos'], ['Mateo Quispe', 'Mateo Quispe'],
+    [null, 'de fuera'], ['Rosa (de fuera)', 'Rosa'],
+    [null, 'Otros'], ['Pepe', 'Pepe'],
   ]);
 });
 

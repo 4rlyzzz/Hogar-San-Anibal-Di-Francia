@@ -1,6 +1,8 @@
 """Inventarios separados (Higiene, Limpieza, Ropería) y la pestaña Tallas de Ropería."""
 from unittest import mock
 
+from django.test import SimpleTestCase
+
 from api import categorias, movimientos
 
 from .base import PruebaAPI
@@ -90,7 +92,7 @@ class TallasTests(PruebaAPI):
         self.entrar_como(self.usuario)
 
     def agregar(self, **datos):
-        return self.client.post('/api/residentes/', {'nombre': 'Juan Pablo', 'casa': 'Angelitos', 'polo': 'l', 'pantalon': '32', 'calzado': '', **datos}, format='json')
+        return self.client.post('/api/residentes/', {'nombre': 'Juan Pablo', 'apellidos': 'Rojas Díaz', 'casa': 'Angelitos', 'polo': 'l', 'pantalon': '32', 'calzado': '', **datos}, format='json')
 
     def test_agrega_y_lista(self):
         r = self.agregar(nota='prefiere overol')
@@ -100,9 +102,19 @@ class TallasTests(PruebaAPI):
         self.assertEqual((lista[0]['nombre'], lista[0]['casa'], lista[0]['polo'], lista[0]['calzado'], lista[0]['nota']),
                          ('Juan Pablo', 'Angelitos', 'L', '', 'prefiere overol'))
 
-    def test_nombre_y_casa_obligatorios(self):
+    def test_nombre_apellidos_y_casa_obligatorios(self):
         self.assertEqual(self.agregar(nombre='').status_code, 400)
+        self.assertEqual(self.agregar(apellidos=' ').status_code, 400)
         self.assertEqual(self.agregar(casa=' ').status_code, 400)
+
+    def test_guarda_nombres_y_apellidos_completos(self):
+        r = self.agregar(nombre='maría josé', apellidos='DE LA CRUZ rojas')
+        self.assertEqual(r.status_code, 201, r.data)
+        doc = self.couch.leer('residente', r.data['id'])
+        self.assertEqual((doc['nombre'], doc['apellidos']), ('María José', 'de la Cruz Rojas'))
+        # otro niño con el mismo nombre y otros apellidos, en la misma casa
+        self.assertEqual(self.agregar(nombre='María José', apellidos='Quispe').status_code, 201)
+        self.assertEqual(self.agregar(nombre='maria jose', apellidos='de la cruz rojas').status_code, 409)
 
     def test_mismo_nombre_solo_en_otra_casa(self):
         self.assertEqual(self.agregar(nombre='Gabriel', casa='Franciscos').status_code, 201)
@@ -111,7 +123,7 @@ class TallasTests(PruebaAPI):
 
     def test_cambia_sus_tallas(self):
         doc_id = self.agregar().data['id']
-        r = self.client.put(f'/api/residentes/{doc_id}/', {'nombre': 'Juan Pablo', 'casa': 'Angelitos', 'polo': 'XL', 'pantalon': '34', 'calzado': '41'}, format='json')
+        r = self.client.put(f'/api/residentes/{doc_id}/', {'nombre': 'Juan Pablo', 'apellidos': 'Rojas Díaz', 'casa': 'Angelitos', 'polo': 'XL', 'pantalon': '34', 'calzado': '41'}, format='json')
         self.assertEqual(r.status_code, 200, r.data)
         doc = self.couch.leer('residente', doc_id)
         self.assertEqual((doc['polo'], doc['pantalon'], doc['calzado'], doc['tipo']), ('XL', '34', '41', 'residente'))
@@ -309,8 +321,8 @@ class RoperiaPorNinoTests(PruebaAPI):
         self.assertEqual(r.status_code, 201, r.data)
         return r.data['id']
 
-    def nino(self, nombre, casa, **datos):
-        r = self.client.post('/api/residentes/', {'nombre': nombre, 'casa': casa, 'polo': 'M', 'pantalon': '28', **datos}, format='json')
+    def nino(self, nombre, casa, apellidos='Quispe Mamani', **datos):
+        r = self.client.post('/api/residentes/', {'nombre': nombre, 'apellidos': apellidos, 'casa': casa, 'polo': 'M', 'pantalon': '28', **datos}, format='json')
         self.assertEqual(r.status_code, 201, r.data)
         return r.data['id']
 
@@ -321,7 +333,7 @@ class RoperiaPorNinoTests(PruebaAPI):
         return self.couch.leer('residente', doc_id)['tiene']
 
     def editar(self, doc_id, **datos):
-        return self.client.put(f'/api/residentes/{doc_id}/', {'nombre': 'Mateo', 'casa': 'Franciscos', 'polo': 'M', 'pantalon': '28', **datos}, format='json')
+        return self.client.put(f'/api/residentes/{doc_id}/', {'nombre': 'Mateo', 'apellidos': 'Quispe Mamani', 'casa': 'Franciscos', 'polo': 'M', 'pantalon': '28', **datos}, format='json')
 
     def test_lo_entregado_se_suma_a_cada_nino(self):
         self.assertEqual(self.tiene(self.mateo), {'polo': 0, 'pantalon': 0, 'calzado': 0})
@@ -390,6 +402,20 @@ class RoperiaPorNinoTests(PruebaAPI):
         for malo in ({'polo': -1}, {'polo': 100}, {'polo': '2'}, {'polo': 1.5}, {'polo': True}, [1]):
             self.assertEqual(self.editar(self.mateo, tiene=malo).status_code, 400, malo)
 
+    def test_se_elige_por_su_nombre_corto(self):
+        # "Mateo Quispe" y "Bruno Quispe": primer nombre y primer apellido
+        r = self.mover('salida', cantidad=2, destino='ninos', para=['Mateo Quispe', 'Bruno Quispe'])
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual((self.tiene(self.mateo)['polo'], self.tiene(self.bruno)['polo']), (1, 1))
+
+    def test_mismo_nombre_corto_con_su_grupo(self):
+        otro = self.nino('Mateo', 'Angelitos', apellidos='Quispe Rojas')
+        self.mover('salida', cantidad=1, destino='ninos', para=['Mateo Quispe (Angelitos)'])
+        self.assertEqual((self.tiene(self.mateo)['polo'], self.tiene(otro)['polo']), (0, 1))
+        # sin grupo no se sabe cual es: no se le cuenta a ninguno
+        self.mover('salida', cantidad=1, destino='ninos', para=['Mateo Quispe'])
+        self.assertEqual((self.tiene(self.mateo)['polo'], self.tiene(otro)['polo']), (0, 1))
+
     def test_los_de_antes_no_tienen_cuenta(self):
         viejo = self.couch.poner('residente', {'_id': 'residente:x:luis', 'nombre': 'Luis', 'casa': 'Josefinos', 'polo': 'M'})
         self.mover('salida', cantidad=1, destino='ninos', para=['Luis (Josefinos)'])
@@ -410,3 +436,21 @@ class RoperiaPorNinoTests(PruebaAPI):
         self.entrar_como(self.usuario)
         self.assertEqual(self.client.get('/api/roperia/minimos/').status_code, 200)
         self.assertEqual(self.client.put('/api/roperia/minimos/', {'polo': 4, 'pantalon': 3, 'calzado': 1}, format='json').status_code, 403)
+
+
+class NombreCortoTests(SimpleTestCase):
+    def test_primer_nombre_y_primer_apellido(self):
+        self.assertEqual(categorias.nombre_corto('Mateo Alejandro', 'Quispe Mamani'), 'Mateo Quispe')
+        self.assertEqual(categorias.nombre_corto('Ana', 'de la Cruz Rojas'), 'Ana de la Cruz')
+        self.assertEqual(categorias.nombre_corto('Luis', 'San Martín Paredes'), 'Luis San Martín')
+        # sin apellidos (los de antes): como esta
+        self.assertEqual(categorias.nombre_corto('Juan Pablo', ''), 'Juan Pablo')
+
+    def test_con_su_grupo_solo_si_se_repite(self):
+        residentes = [
+            {'_id': 'a', 'nombre': 'Mateo', 'apellidos': 'Quispe Rojas', 'casa': 'Angelitos'},
+            {'_id': 'b', 'nombre': 'Mateo José', 'apellidos': 'Quispe Díaz', 'casa': 'Franciscos'},
+            {'_id': 'c', 'nombre': 'Lucía', 'apellidos': 'Torres', 'casa': 'Angelitos'},
+        ]
+        self.assertEqual(categorias.etiquetas_ninos(residentes),
+                         {'a': 'Mateo Quispe (Angelitos)', 'b': 'Mateo Quispe (Franciscos)', 'c': 'Lucía Torres'})

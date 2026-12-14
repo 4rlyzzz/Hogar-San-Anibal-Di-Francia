@@ -29,14 +29,14 @@ import {
 } from './servicios/api.js';
 // los formularios mandan sus valores como objeto { campo: texto }; si algo no pasa la validacion se lanza Invalido
 import { estado, refrescar, alRefrescar } from './estado.js';
-import { usuario, actividadesDonacion, ninos } from './data/datos.js';
+import { usuario, actividadesDonacion } from './data/datos.js';
 import { reglas, cantidadDe, cantidadMaxima, numero as reglaNumero, limpiarTexto, fechaFiltro, largos } from './validacion.js';
 import {
   iniciales, nombrePersona, nombreCategoria, motivoCorreccion, motivosAjuste, motivosBajaRopa, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
   pluralizar, envaseSingular, mismoId, redondear, ninosDe, textoPresentacion, formatoNombre, momento,
   inventarios, inventarioDe, categoriaDeBase, subcategoriasInventario, nombreSubcategoria,
 } from './logica/comunes.js';
-import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas, nombreConGrupo, prendasConTalla, minimosIniciales, tallaLibre } from './logica/roperia.js';
+import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas, etiquetasNinos, nombreCorto, nombreCompleto, apellidosPropios, prendasConTalla, minimosIniciales, tallaLibre } from './logica/roperia.js';
 import { planDescuento, disponible, cantidadVencida } from './logica/lotes.js';
 import { inventarioVacio } from './logica/inventario.js';
 import { filtrarHistorial, filtrosHistorialVacios, subcategoriaDeFila } from './logica/historial.js';
@@ -76,7 +76,7 @@ export const medidaEntera = medida => ['unidades', 'tabletas', 'cápsulas'].incl
 // roles validos
 export const roles = ['Usuario', 'Administrador'];
 // areas donde trabaja cada cuenta; con "+ Otra área" se agregan mas (salen de las cuentas que ya las tienen)
-export const areasCuenta = ['Almacén', 'Cocina', 'Dirección', 'Limpieza', 'Medicina', 'Repostería', 'Secretaría', 'Terapia'];
+export const areasCuenta = ['Almacén', 'Cocina', 'Dirección', 'Limpieza', 'Medicina', 'Secretaría', 'Terapia', 'Voluntario'];
 
 // ---------- errores de validacion ----------
 // campo: el input que hay que marcar
@@ -882,15 +882,21 @@ export const llevaPara = categoria => categoria === 'Salud' || categoria === 'Ro
 // la ropa no vence: en Ropería no se pide la fecha de vencimiento
 export const llevaVence = categoria => categoria !== 'Ropería';
 
-// Ropería: los nombres de la pestaña Tallas; Salud: los de siempre
+// los niños de la pestaña Tallas (base casa_residentes), como se eligen y quedan en la salida:
+// primer nombre y primer apellido ("Mateo Quispe"; con su grupo si hay dos iguales)
+export function nombresNinos() {
+  return [...new Set(etiquetasNinos(estado.residentes).values())].sort((a, b) => a.localeCompare(b));
+}
+
+// Ropería: solo los de Tallas (se cuenta lo que tiene cada uno); Salud: ellos y las otras personas que ya se escribieron
 export function opcionesPara(categoria) {
-  if (categoria !== 'Ropería') return opcionesNinos();
-  return [...new Set(estado.residentes.map(nombreConGrupo))].sort((a, b) => a.localeCompare(b));
+  return categoria === 'Ropería' ? nombresNinos() : opcionesNinos();
 }
 
 export function opcionesNinos() {
-  const agregados = estado.historial.flatMap(ninosDe).filter(n => !ninos.includes(n));
-  return [...ninos, ...[...new Set(agregados)].sort((a, b) => a.localeCompare(b))];
+  const deTallas = nombresNinos();
+  const agregados = estado.historial.filter(f => f.categoria === 'Salud').flatMap(ninosDe).filter(n => !deTallas.includes(n));
+  return [...deTallas, ...[...new Set(agregados)].sort((a, b) => a.localeCompare(b))];
 }
 
 export function opcionesGrupo() {
@@ -1572,6 +1578,8 @@ export async function guardarResidente(modal, v) {
   if (!permitido(casa, [...casasSugeridas, ...(anterior ? [anterior] : [])])) falla('Elige el grupo.', 'casa');
   const datos = {
     nombre: formatoNombre(leer(v, 'nombre', reglas.nombreResidente)),
+    // completos; en la app se ve el primer nombre y el primer apellido
+    apellidos: apellidosPropios(leer(v, 'apellidos', reglas.apellidosResidente)),
     casa,
     polo: tallaNormal(leer(v, 'polo', reglas.tallaOpcional)),
     poloTipo: leer(v, 'polo-tipo', reglas.tipoPrenda).toLowerCase(),
@@ -1589,8 +1597,9 @@ export async function guardarResidente(modal, v) {
     const n = datos[p] ? leerCuantas(v, `tiene-${p}`, `cuántos tiene de ${titulo.toLowerCase()}`) : 0;
     if (!antes || n !== antes.tiene[p] || datos[p] !== antes[p]) datos.tiene[p] = n;
   }
-  const mismo = r => r.id !== modal.residenteId && r.nombre.toLowerCase() === datos.nombre.toLowerCase() && r.casa.toLowerCase() === datos.casa.toLowerCase();
-  if (estado.residentes.some(mismo)) falla(`${datos.nombre} ya está en ${datos.casa}.`, 'nombre');
+  const completo = nombreCompleto(datos);
+  const mismo = r => r.id !== modal.residenteId && nombreCompleto(r).toLowerCase() === completo.toLowerCase() && r.casa.toLowerCase() === datos.casa.toLowerCase();
+  if (estado.residentes.some(mismo)) falla(`${completo} ya está en ${datos.casa}.`, 'nombre');
 
   let res;
   try {
@@ -1602,7 +1611,8 @@ export async function guardarResidente(modal, v) {
   const guardado = residenteDesdeDoc(modal.residenteId ? res : { ...datos, _id: res.id, _rev: res.rev });
   estado.residentes = [...estado.residentes.filter(r => r.id !== guardado.id), guardado].sort(ordenResidentes);
   estado.modal = null;
-  mostrarToast(modal.residenteId ? `Tallas de ${datos.nombre} guardadas` : `${datos.nombre} agregado a Tallas`);
+  const corto = nombreCorto(datos.nombre, datos.apellidos);
+  mostrarToast(modal.residenteId ? `Tallas de ${corto} guardadas` : `${corto} agregado a Tallas`);
 }
 
 export async function quitarResidente(modal) {
@@ -1616,7 +1626,7 @@ export async function quitarResidente(modal) {
   }
   estado.residentes = estado.residentes.filter(x => x.id !== r.id);
   estado.modal = null;
-  mostrarToast(`${r.nombre} quitado de Tallas`);
+  mostrarToast(`${nombreCorto(r.nombre, r.apellidos)} quitado de Tallas`);
 }
 
 export function leerProductoMerch(v) {
@@ -2022,21 +2032,25 @@ export function cambiarRol(id, nuevoRol) {
 // ---------- area de la cuenta ----------
 const comparableArea = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 
-// las de siempre y las que ya tienen las cuentas
-export function opcionesArea() {
-  const agregadas = estado.cuentas.map(c => c.area).filter(a => a && !areasCuenta.some(x => comparableArea(x) === comparableArea(a)));
-  return [...areasCuenta, ...new Set(agregadas)].sort((a, b) => a.localeCompare(b));
+// las del hogar; la que ya tiene esa cuenta, si fuera otra (ej. una que se quito de la lista), tambien vale para ella.
+// Las de otras cuentas no se ofrecen: asi un area que ya no existe no vuelve a aparecer al crear usuarios
+export function opcionesArea(actual = '') {
+  const suya = actual && !areasCuenta.some(x => comparableArea(x) === comparableArea(actual)) ? [actual] : [];
+  return [...areasCuenta, ...suya].sort((a, b) => a.localeCompare(b));
 }
 
+// las que tienen las cuentas (para filtrar la lista de usuarios)
+export const areasDeCuentas = () => [...new Set(estado.cuentas.map(c => c.area).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
 // el area elegida o la escrita en "+ Otra área" (si ya existe, con como esta escrita: "cocina" -> "Cocina")
-function leerArea(v, campo) {
+function leerArea(v, campo, actual = '') {
   const elegida = v[campo] ?? '';
   if (elegida === 'otra') {
     const escrita = leer(v, `${campo}-otra`, reglas.area);
-    return opcionesArea().find(a => comparableArea(a) === comparableArea(escrita)) ?? escrita.charAt(0).toUpperCase() + escrita.slice(1);
+    return [...opcionesArea(actual), ...areasDeCuentas()].find(a => comparableArea(a) === comparableArea(escrita)) ?? escrita.charAt(0).toUpperCase() + escrita.slice(1);
   }
   if (!elegida) falla('Elige el área.', campo);
-  if (!permitido(elegida, opcionesArea())) falla('Elige el área de la lista.', campo);
+  if (!permitido(elegida, opcionesArea(actual))) falla('Elige el área de la lista.', campo);
   return elegida;
 }
 
@@ -2051,7 +2065,7 @@ export function abrirArea(cuentaId) {
 export async function guardarArea(modal, v) {
   const c = cuentaPorId(modal.cuentaId);
   if (!puedeCambiarArea(c)) return;
-  const area = leerArea(v, 'cuenta-area');
+  const area = leerArea(v, 'cuenta-area', c.area);
   if (area !== c.area) {
     try {
       const res = await actualizarUsuarioAPI(c.id, { area });
@@ -2342,6 +2356,13 @@ function problemasDeFila(x) {
     // "donacion libre" sin decir quien: es una donacion, falta el donador
     if (!x.donador && !x.donadorDicho && x.actividad) problemas.push(`Dijiste "${x.actividad}": falta el donador`);
   }
+  // ropa dictada: lo mismo que pide el registro a mano (leerDestino)
+  if (tipo === 'Salida' && producto.categoria === 'Ropería') {
+    if (x.destino === 'baja' && !x.motivo) problemas.push('Falta por qué ya no sirve');
+    if (x.destino === 'ninos' && x.cantidad && x.para.length && x.cantidad % x.para.length) {
+      problemas.push(`${x.cantidad} no se puede repartir igual entre ${x.para.length} niños`);
+    }
+  }
   if (tipo === 'Salida' && x.cantidad) {
     const filas = filasDelMismo(x, 'Salida');
     const total = redondear(filas.reduce((s, o) => s + (o.cantidad || 0), 0));
@@ -2476,8 +2497,50 @@ export function agregarCodigo(texto) {
 }
 
 // tipo: 'Ingreso' o 'Salida' si ya se sabe ("venta de 3 panetones a María López": María es quien compra)
+// ninos, grupos y lugares: para quien es o a donde va (Salud y Ropería); los de Salud y los de Tallas juntos,
+// el inventario del producto dice despues cual vale (destinoDictado)
 export function extraDictado(tipo = null) {
-  return { donadores: estado.donadores, actividades: opcionesActividad(), compradores: estado.compradores, proveedores: estado.proveedores, tipo };
+  return {
+    donadores: estado.donadores, actividades: opcionesActividad(), compradores: estado.compradores, proveedores: estado.proveedores, tipo,
+    ninos: opcionesNinos(), grupos: opcionesGrupo(), lugares: opcionesLugar(),
+  };
+}
+
+// el inventario de lo dictado: el del producto, el de sus dudas si son todas del mismo, o el que se dijo
+function categoriaDictada(r) {
+  if (r.producto) return r.producto.categoria;
+  const deDudas = new Set(r.dudas.map(d => d.categoria));
+  return deDudas.size === 1 ? [...deDudas][0] : r.categoriaDicha ?? null;
+}
+
+const sinGrupo = nombre => nombre.replace(/\s*\(.*\)\s*$/, '');
+
+// "Mateo" -> "Mateo (Franciscos)" si en Tallas hay un solo Mateo; null si no esta o hay dos
+function ninoDeTallas(nombre) {
+  const lista = opcionesPara('Ropería');
+  if (lista.includes(nombre)) return nombre;
+  const suyos = lista.filter(n => sinGrupo(n).toLowerCase() === nombre.toLowerCase());
+  return suyos.length === 1 ? suyos[0] : null;
+}
+
+// para quien es o a donde va, como en el registro a mano (leerDestinoDe):
+// Salud: los niños de una salida. Ropería: el niño de un ingreso (va a su ropero) o a donde va una salida.
+// Lo demas no lleva. -> { para, destino, lugar, motivo }
+function destinoDictado(r, categoria) {
+  const nada = { para: [], destino: '', lugar: '', motivo: '' };
+  const esIngreso = r.tipo === 'Ingreso';
+  const dichos = r.para ?? [];
+  // Salud usa los mismos nombres que Tallas ("Mateo Quispe", con su grupo si hay dos)
+  if (categoria === 'Salud' && !esIngreso) return { ...nada, para: [...new Set(dichos)] };
+  if (categoria !== 'Ropería') return nada;
+  const para = [...new Set(dichos.map(ninoDeTallas).filter(Boolean))];
+  // al ropero va uno solo; con mas se elige en la fila
+  if (esIngreso) return { ...nada, para: para.length === 1 ? para : [] };
+  if (r.baja) return { ...nada, destino: 'baja', motivo: r.motivo || '' };
+  if (para.length) return { ...nada, destino: 'ninos', para };
+  if (r.grupo) return { ...nada, destino: 'grupo', lugar: r.grupo };
+  if (r.lugar) return { ...nada, destino: 'lugar', lugar: r.lugar };
+  return nada;
 }
 
 // cantidad entendida de lo que se dijo: un numero mayor que 0 y dentro del tope, o null
@@ -2498,7 +2561,9 @@ export function prepararDictado(texto, respuestaIA = []) {
     const item = r.producto?.item;
     const esIngreso = r.tipo === 'Ingreso';
     const merch = Boolean(item && esMerch(r.producto.categoria));
-    const revisaFecha = esIngreso && (!merch || puedeVence(item));
+    const categoria = categoriaDictada(r);
+    // la ropa no vence
+    const revisaFecha = esIngreso && (!merch || puedeVence(item)) && llevaVence(categoria);
     const fechaDudosa = revisaFecha && (r.fechaDudosa || Boolean(r.vence && !reglas.vencimiento(r.vence).ok));
     const cantidad = r.presentacion?.unidad ? null : cantidadDicha(r.cantidad);
     const vence = revisaFecha && !fechaDudosa ? r.vence : null;
@@ -2509,6 +2574,7 @@ export function prepararDictado(texto, respuestaIA = []) {
     return {
       ...r, cantidad, vence, fechaDudosa, precio, medioPago,
       sinVence: revisaFecha && r.sinVence,
+      ...destinoDictado(r, categoria),
     };
   });
 }
@@ -2549,6 +2615,8 @@ export function agregarDictado(v, vista) {
       ...(producto && { categoria: producto.categoria, productoId: producto.item.id }),
       avisos: { presentacion: r.presentacion, fecha: r.fechaDudosa },
       ...(r.vence || r.sinVence ? { vence: r.vence } : {}),
+      // para quien es o a donde va (prepararDictado ya dejo solo lo que lleva su inventario)
+      para: r.para ?? [], destino: r.destino ?? '', lugar: r.lugar ?? '', motivo: r.motivo ?? '',
       ...(esIngreso && !merch && {
         donador: r.donador ? String(r.donador.id) : '',
         donadorDicho: (r.donadorDicho || '').slice(0, largos.nombreDonador),

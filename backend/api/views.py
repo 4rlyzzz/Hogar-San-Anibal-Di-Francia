@@ -762,7 +762,9 @@ def _residente_desde(datos):
         return categorias.texto(datos.get(campo), LARGO_TALLA).upper()
 
     doc = {
+        # nombres y apellidos completos; la app muestra el primer nombre y el primer apellido (categorias.nombre_corto)
         'nombre': nombre_propio(categorias.texto(datos.get('nombre'), 60)),
+        'apellidos': categorias.apellidos_propios(categorias.texto(datos.get('apellidos'), 60)),
         'casa': nombre_propio(categorias.texto(datos.get('casa'), 30)),
         'polo': talla('polo'),
         'poloTipo': categorias.texto(datos.get('poloTipo'), LARGO_TIPO).lower(),
@@ -775,9 +777,16 @@ def _residente_desde(datos):
     }
     if not doc['nombre']:
         raise DatoInvalido('Falta el nombre')
+    if not doc['apellidos']:
+        raise DatoInvalido('Faltan los apellidos')
     if not doc['casa']:
         raise DatoInvalido('Falta el grupo')
     return doc
+
+
+def _completo(doc):
+    """'Mateo Alejandro Quispe Mamani' (para reconocer al mismo niño)."""
+    return f"{doc.get('nombre') or ''} {doc.get('apellidos') or ''}".strip()
 
 
 def _prendas_desde(datos, que):
@@ -797,15 +806,15 @@ def _prendas_desde(datos, que):
     return cuantas
 
 
-def _residente_repetido(nombre, casa, excepto=None):
-    """El que ya tiene ese nombre en esa casa (en casas distintas puede repetirse: dos Gabriel). False si fallo."""
+def _residente_repetido(doc, excepto=None):
+    """El que ya tiene ese nombre completo en esa casa (en casas distintas puede repetirse). False si fallo."""
     existentes, status_code = get_documents_by_type('residente')
     if status_code == 404:
         return None
     if status_code != 200:
         return False
-    clave = (slug(nombre), slug(casa))
-    return next((d for d in existentes if d['_id'] != excepto and (slug(d.get('nombre')), slug(d.get('casa'))) == clave), None)
+    clave = (slug(_completo(doc)), slug(doc['casa']))
+    return next((d for d in existentes if d['_id'] != excepto and (slug(_completo(d)), slug(d.get('casa'))) == clave), None)
 
 
 class ResidentesListCreateView(APIView):
@@ -824,17 +833,17 @@ class ResidentesListCreateView(APIView):
             doc['tiene'] = {**dict.fromkeys(categorias.PRENDAS_POR_NINO, 0), **_prendas_desde(request.data.get('tiene'), 'Cuántas tiene')}
         except DatoInvalido as e:
             return Response({'error': str(e)}, status=400)
-        repetido = _residente_repetido(doc['nombre'], doc['casa'])
+        repetido = _residente_repetido(doc)
         if repetido is False:
             return Response({'error': 'Error al consultar la base de datos'}, status=503)
         if repetido:
-            return Response({'error': f"{doc['nombre']} ya está en {doc['casa']}"}, status=409)
+            return Response({'error': f"{_completo(doc)} ya está en {doc['casa']}"}, status=409)
         doc.update(tipo='residente', creadoPor=getattr(request.user, 'nombre', ''), creado=_ahora())
-        data, status_code = create_document(doc, f"residente:{slug(doc['casa'])}:{slug(doc['nombre'])}")
+        data, status_code = create_document(doc, f"residente:{slug(doc['casa'])}:{slug(_completo(doc))}")
         if status_code == 404:
             return Response({'error': 'Falta preparar la base de datos: corre "python manage.py setup_couch"'}, status=503)
         if status_code == 409:
-            return Response({'error': f"{doc['nombre']} ya está en {doc['casa']} (otra persona lo acaba de agregar)"}, status=409)
+            return Response({'error': f"{_completo(doc)} ya está en {doc['casa']} (otra persona lo acaba de agregar)"}, status=409)
         return Response(data, status=status_code)
 
 
@@ -847,11 +856,11 @@ class ResidenteDetailView(APIView):
             tiene = _prendas_desde(request.data.get('tiene'), 'Cuántas tiene')
         except DatoInvalido as e:
             return Response({'error': str(e)}, status=400)
-        repetido = _residente_repetido(cambios['nombre'], cambios['casa'], excepto=doc_id)
+        repetido = _residente_repetido(cambios, excepto=doc_id)
         if repetido is False:
             return Response({'error': 'Error al consultar la base de datos'}, status=503)
         if repetido:
-            return Response({'error': f"{cambios['nombre']} ya está en {cambios['casa']}"}, status=409)
+            return Response({'error': f"{_completo(cambios)} ya está en {cambios['casa']}"}, status=409)
 
         def cambiar(doc):
             # la ropa de la talla anterior ya no le queda: empieza de 0 (si no se dijo cuantas tiene)

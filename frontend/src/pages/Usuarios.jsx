@@ -1,6 +1,6 @@
 import { useEstado } from '../estado.js';
 import { usuario } from '../data/datos.js';
-import { verActividad, cambiarRol, cambiarActivo, sePuedeAdministrar, roles, abrirArea, puedeCambiarArea, opcionesArea } from '../acciones.js';
+import { verActividad, cambiarRol, cambiarActivo, sePuedeAdministrar, roles, abrirArea, puedeCambiarArea, areasDeCuentas } from '../acciones.js';
 import { iniciales, fechaLarga, textoFecha, tiempoRelativo, mismoId } from '../logica/comunes.js';
 import { actividadDe, movimientoDe } from '../logica/actividad.js';
 import { Encabezado, SinResultados, TituloOrden, usePaginacion, Paginacion } from '../components/Comunes.jsx';
@@ -154,7 +154,7 @@ export function Usuarios() {
           <PanelFiltros grupo="usuarios" resultados={lista.length}>
             <CampoSelect grupo="usuarios" campo="rol" titulo="Rol" opciones={filtrosRol} actual={filtros.rol} />
             <CampoSelect grupo="usuarios" campo="estado" titulo="Estado" opciones={filtrosEstado} actual={filtros.estado} />
-            <CampoSelect grupo="usuarios" campo="area" titulo="Área" opciones={[['Todos', 'Todas las áreas'], ...opcionesArea().filter(a => estado.cuentas.some(c => c.area === a)).map(a => [a, a]), ...(estado.cuentas.some(c => !c.area) ? [['Sin área', 'Sin área']] : [])]} actual={filtros.area} />
+            <CampoSelect grupo="usuarios" campo="area" titulo="Área" opciones={[['Todos', 'Todas las áreas'], ...areasDeCuentas().map(a => [a, a]), ...(estado.cuentas.some(c => !c.area) ? [['Sin área', 'Sin área']] : [])]} actual={filtros.area} />
             <CampoSelect grupo="usuarios" campo="orden" titulo="Ordenar por" opciones={Object.entries(ordenes).map(([clave, o]) => [clave, o.texto])} actual={filtros.orden} />
           </PanelFiltros>
         )}
