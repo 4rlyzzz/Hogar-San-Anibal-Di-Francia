@@ -1,5 +1,5 @@
 import { useEstado } from '../estado.js';
-import { cambiar } from '../acciones.js';
+import { cambiar, movimientosDeInventario, descargarExcelInventario } from '../acciones.js';
 import { filtrarInsumos, porVencer, bajoMinimo, disponible } from '../logica/comunes.js';
 import {
   CATEGORIA, filtrarMerch, chipsMerch, opcionesTipo, opcionesSubcategoria, opcionesStockMerch, opcionesVenceMerch, ordenesMerch,
@@ -9,6 +9,7 @@ import { Encabezado, SinResultados, usePaginacion, Paginacion } from '../compone
 import { tamanosTarjetas } from '../logica/paginas.js';
 import { BotonFiltros, Chips, PanelFiltros, CampoSelect } from '../components/Filtros.jsx';
 import { Tarjeta } from '../components/Tarjeta.jsx';
+import { BotonExcel } from './Historial.jsx';
 
 function PestanasTipo({ productos, actual }) {
   return (
@@ -39,6 +40,7 @@ export function Merchandising() {
   };
   const subs = f.tipoMerch === 'Todos' ? opcionesSubcategoria : [['Todos', 'Todas'], ...tiposMerch[f.tipoMerch].subcategorias];
   const pagina = usePaginacion('merch', lista, tamanosTarjetas, JSON.stringify([f, estado.filtro, estado.busqueda]));
+  const movimientos = movimientosDeInventario(CATEGORIA, f.tipoMerch, f.subcategoria).cuantos;
   const valorStock =Math.round(lista.reduce((suma, p) => suma + disponible(p) * (p.precio ?? 0), 0) * 100) / 100;
 
   return (
@@ -48,7 +50,10 @@ export function Merchandising() {
         contador={productos.length}
         filtroActivo={estado.filtro}
         conteos={conteos}
-        extra={<BotonFiltros grupo="merchFiltros" activos={chips.length} abierto={abierto} />}
+        extra={<>
+          <BotonFiltros grupo="merchFiltros" activos={chips.length} abierto={abierto} />
+          <BotonExcel hay={movimientos > 0} titulo={`Descargar en Excel los ${movimientos} movimientos${f.tipoMerch === 'Todos' && f.subcategoria === 'Todos' ? ' de Merchandising' : ' de lo elegido'}`} accion="descargar-merch" descargar={() => descargarExcelInventario(CATEGORIA, f.tipoMerch, f.subcategoria)} />
+        </>}
       />
       <div className="merch-barra">
         <PestanasTipo productos={productos} actual={f.tipoMerch} />
