@@ -43,7 +43,11 @@ document.addEventListener('change', marcarFechas, true);
 // (cambia el alto visible), el campo se lleva al centro de lo que se ve.
 // En Android ademas la pagina se achica con el teclado (interactive-widget en index.html)
 // (el buscador de arriba no: ya esta a la vista y moverlo desordena la pagina)
-const esCampoDeTexto = el => el?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea') && !el.closest('.topbar');
+// Las fechas tampoco: no abren teclado, y mover la pagina cierra el calendario que el navegador
+// acaba de abrir (en Chrome, al tocar el iconito del calendario se abria y se cerraba solo)
+const SIN_TECLADO = ['checkbox', 'radio', 'file', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'range']
+  .map(tipo => `:not([type="${tipo}"])`).join('');
+const esCampoDeTexto = el => el?.matches?.(`input${SIN_TECLADO}, textarea`) && !el.closest('.topbar');
 const mostrarCampo = () => {
   const campo = document.activeElement;
   if (esCampoDeTexto(campo) && window.matchMedia('(max-width: 767px)').matches) {

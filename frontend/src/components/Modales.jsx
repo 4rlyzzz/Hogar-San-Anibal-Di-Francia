@@ -11,7 +11,7 @@ import {
   categorias, abrirPersona, guardarMinimo, miUsuario, cambiarMiUsuario, opcionesArea, guardarArea, listaMezclada, tipoDeItem,
   presentacionesDe, llevaPara, llevaVence, opcionesPara, opcionesGrupo, opcionesLugar, guardarResidente, quitarResidente, seguirRegistro, productosAMedias, nombreAMedias, descartarAMedias,
 } from '../acciones.js';
-import { prendas, casasSugeridas, nombrePrenda, unidadPrenda, unidadesPrenda, vieneEnPares, tallaNormal, tiposDePrenda, tiposPolo, tiposPantalon, tiposCalzado } from '../logica/roperia.js';
+import { prendas, casasSugeridas, nombrePrenda, unidadPrenda, unidadesPrenda, vieneEnPares, tallaNormal, tiposDePrenda, tiposPolo, tiposPantalon, tiposCalzado, nombreCorto } from '../logica/roperia.js';
 import { esMerch, soles, totalVenta, montoIgv, nombreMedio, nombreComprobante, textoTipo, puedeVence, precioSugerido, mayuscula } from '../logica/merch.js';
 import { CamposIngresoMerch, CamposSalidaMerch, CamposProductoMerch, CampoVenceMerch } from './Merch.jsx';
 import {
@@ -403,17 +403,22 @@ export function ModalResidente({ modal }) {
   return (
     <Fondo>
       <form className="modal" id="form-residente" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarResidente(modal, v))}>
-        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo={r ? r.nombre : 'Agregar a Tallas'} subtitulo={r ? `${r.casa} · cambiar tallas` : 'Su grupo y sus tallas'} />
+        <Cabecera codigo={<IconoRoperia />} color="rosa" titulo={r ? nombreCorto(r.nombre, r.apellidos) : 'Agregar a Tallas'} subtitulo={r ? `${r.casa} · cambiar tallas` : 'Su grupo y sus tallas'} />
         <div className="modal-cuerpo">
+          {/* completos: en la app se ve el primer nombre y el primer apellido (Juan Quispe) */}
           <div className="dos-columnas">
             <div className="campo">
-              <label htmlFor="nombre">NOMBRE DEL NIÑO</label>
+              <label htmlFor="nombre">NOMBRES</label>
               <input id="nombre" name="nombre" type="text" autoComplete="off" maxLength={largos.nombreResidente} defaultValue={r?.nombre} autoFocus={!r} placeholder="Ej. Juan Pablo" />
             </div>
             <div className="campo">
-              <label htmlFor="casa">GRUPO</label>
-              <Desplegable id="casa" name="casa" valor={casa} onChange={setCasa} opciones={[['', 'Elige el grupo…'], ...casas.map(c => [c, c])]} />
+              <label htmlFor="apellidos">APELLIDOS</label>
+              <input id="apellidos" name="apellidos" type="text" autoComplete="off" maxLength={largos.apellidosResidente} defaultValue={r?.apellidos} placeholder="Ej. Quispe Mamani" />
             </div>
+          </div>
+          <div className="campo">
+            <label htmlFor="casa">GRUPO</label>
+            <Desplegable id="casa" name="casa" valor={casa} onChange={setCasa} opciones={[['', 'Elige el grupo…'], ...casas.map(c => [c, c])]} />
           </div>
           <PrendaNino prenda="polo" titulo="POLO" r={r} ejemplo="Ej. M" tipos={tiposPolo} onAviso={f.setError} />
           <PrendaNino prenda="pantalon" titulo="PANTALÓN" r={r} ejemplo="Ej. 30" tipos={tiposPantalon} onAviso={f.setError} />
@@ -1095,7 +1100,7 @@ export function ModalArea({ modal }) {
       <form className="modal" id="form-area" ref={f.formulario} noValidate onSubmit={e => f.enviar(e, v => guardarArea(modal, v))}>
         <Cabecera codigo={<IconoUsuarios />} color="azul" titulo={propia ? 'Cambiar mi área' : 'Cambiar área'} subtitulo={`${cuenta.nombre} · @${cuenta.usuario}`} />
         <div className="modal-cuerpo">
-          <CampoArea areas={opcionesArea()} inicial={cuenta.area} autoFocus />
+          <CampoArea areas={opcionesArea(cuenta.area)} inicial={cuenta.area} autoFocus />
           <MensajeError f={f} />
         </div>
         <Botones textoGuardar="Guardar área" enviando={f.enviando} />

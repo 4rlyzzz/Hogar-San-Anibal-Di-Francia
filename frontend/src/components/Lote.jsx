@@ -413,6 +413,9 @@ function LineaEntendida({ r, conTipo = false }) {
   if (deVenta && esIngreso && (!item || llevaProveedor(item)) && (r.proveedor || r.proveedorDicho)) datos.push(`proveedor ${r.proveedor?.nombre ?? r.proveedorDicho}`);
   if (r.precio != null) datos.push(`${soles(r.precio)} c/u`);
   if (deVenta && esSalida && r.medioPago) datos.push(nombreMedio(r.medioPago));
+  // Salud y Ropería: para quien es o a donde va (como queda en la lista)
+  const destino = r.tipo === 'Ingreso' && r.para?.length ? `va al ropero de ${r.para[0]}` : textoDestino(r);
+  if (destino) datos.push(destino.charAt(0).toLowerCase() + destino.slice(1));
 
   return (
     <li className={avisos.length ? 'con-duda' : ''}>

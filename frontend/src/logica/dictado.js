@@ -858,10 +858,116 @@ function personaConA(tokens, originales, usados, palabrasProductos) {
 
 const esDeMerch = r => Boolean(r.producto ? r.producto.item.tipoMerch : r.dudas.length && r.dudas.every(d => d.item.tipoMerch));
 
+// ---------- para quien es y a donde va (Salud y Ropería, como en el registro a mano) ----------
+// "para Mateo", "para el niño Mateo y Lucía", "para los Franciscos", "donación a Cáritas", "ya no sirve, está rota"
+// Solo nombres registrados (los niños, los grupos de Tallas y los lugares de antes); lo demas se elige en la fila.
+// Que valga o no depende del inventario del producto: eso lo decide acciones.js (destinoDictado)
+const antesDelNombre = new Set(['el', 'la', 'los', 'las', 'nino', 'nina', 'ninos', 'ninas', 'niño', 'niña', 'niños', 'niñas', 'grupo', 'casa']);
+const unen = new Set(['y', 'e']);
+
+// nombres de la lista dichos desde "inicio", unidos con "y" ("Mateo y Lucía"); marca sus palabras como usadas
+function nombresDesde(tokens, usados, lista, inicio, varios = true) {
+  const hallados = [];
+  let k = inicio;
+  while (k < tokens.length) {
+    while (k < tokens.length && !usados.has(k) && antesDelNombre.has(tokens[k])) k++;
+    const posiciones = [];
+    for (let j = k; j < tokens.length && posiciones.length < 4 && !usados.has(j) && !unen.has(tokens[j]) && !leerNumero(tokens, j); j++) posiciones.push(j);
+    // las palabras que mejor dicen el nombre, todas suyas ("para Mateo Quispe", "para Mateo de Franciscos")
+    let mejor = null;
+    for (let n = 1; n <= posiciones.length; n++) {
+      const dichas = posiciones.slice(0, n).map(j => tokens[j]).filter(t => !relleno.has(t));
+      const persona = dichas.length ? buscarDonador(dichas, lista) : null;
+      if (!persona || !dichas.every(d => mejorParecido(d, palabras(persona.nombre)) > 0)) continue;
+      // "Mateo (Franciscos)": se dice su nombre, no solo su grupo ("para los Franciscos" es el grupo)
+      if (!dichas.some(d => mejorParecido(d, palabras(persona.nombre.replace(/\s*\(.*\)\s*$/, ''))) > 0)) continue;
+      const puntos = puntaje(dichas, persona.nombre);
+      // con el mismo puntaje, el que reconoce mas palabras dichas ("Mateo de Franciscos" antes que "Mateo")
+      if (puntos >= 0.75 && puntos >= (mejor?.puntos ?? 0)) mejor = { persona, puntos, hasta: posiciones[n - 1] };
+    }
+    if (!mejor) break;
+    if (!hallados.includes(mejor.persona.nombre)) hallados.push(mejor.persona.nombre);
+    for (let j = inicio; j <= mejor.hasta; j++) usados.add(j);
+    k = mejor.hasta + 1;
+    if (!varios || !unen.has(tokens[k])) break;
+    k++;
+  }
+  return hallados;
+}
+
+// el primero de la lista dicho despues de una de las "previas"
+function nombresTras(previas, tokens, usados, nombres, varios = true) {
+  const lista = nombres.map(nombre => ({ nombre }));
+  if (!lista.length) return [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (usados.has(i) || !previas.includes(tokens[i])) continue;
+    const hallados = nombresDesde(tokens, usados, lista, i + 1, varios);
+    if (hallados.length) {
+      usados.add(i);
+      return hallados;
+    }
+  }
+  return [];
+}
+
+// "para Mateo y Lucía": la "y" corta el dictado y "Lucía" queda sola. Una parte que solo nombra niños
+// de la lista son mas niños del "para" de antes. Devuelve sus nombres o [] si dice algo mas
+function soloNinos(parte, ninos) {
+  const tokens = trozosDeDictado(parte).map(m => m[0]);
+  const usados = new Set();
+  const hallados = nombresDesde(tokens, usados, ninos.map(nombre => ({ nombre })), 0);
+  const todo = tokens.every((t, k) => usados.has(k) || relleno.has(t) || antesDelNombre.has(t));
+  return todo ? hallados : [];
+}
+
+// la ropa que ya no sirve (los motivos de motivosBajaRopa en comunes.js)
+const motivosDichos = [
+  [/^rot[oa]s?$/, 'Rota'],
+  [/^(?:viej[oa]s?|gastad[oa]s?)$/, 'Vieja o muy gastada'],
+  [/^manchad[oa]s?$/, 'Manchada'],
+];
+const avisosBaja = [['ya', 'no', 'sirve'], ['ya', 'no', 'sirven'], ['no', 'sirve'], ['no', 'sirven'], ['de', 'baja'], ['dar', 'de', 'baja']];
+
+function buscarBaja(tokens, usados) {
+  let baja = false;
+  let motivo = '';
+  for (const aviso of avisosBaja) {
+    for (let i = 0; i + aviso.length <= tokens.length; i++) {
+      if (aviso.some((p, k) => usados.has(i + k) || tokens[i + k] !== p)) continue;
+      for (let k = 0; k < aviso.length; k++) usados.add(i + k);
+      baja = true;
+    }
+  }
+  tokens.forEach((t, k) => {
+    const dicho = !usados.has(k) && motivosDichos.find(([forma]) => forma.test(t));
+    if (!dicho || motivo) return;
+    motivo = dicho[1];
+    usados.add(k);
+    // "esta rota", "estan viejas"
+    if (['esta', 'estan', 'por'].includes(tokens[k - 1])) usados.add(k - 1);
+  });
+  return { baja: baja || Boolean(motivo), motivo };
+}
+
+// { para, grupo, lugar, baja, motivo } dichos (vacios si no se dijo)
+function buscarDestino(tokens, usados, { ninos = [], grupos = [], lugares = [] }, tipo) {
+  const esSalida = tipo === 'Salida';
+  // el grupo primero: "para Mateo de Franciscos" no es el grupo (todas las palabras tienen que ser suyas)
+  const grupo = esSalida ? nombresTras(['para', 'a', 'al'], tokens, usados, grupos, false)[0] ?? '' : '';
+  const para = grupo ? [] : nombresTras(['para'], tokens, usados, ninos);
+  const lugar = esSalida && !para.length && !grupo ? nombresTras(['a', 'al', 'para'], tokens, usados, lugares, false)[0] ?? '' : '';
+  // "donación a Cáritas": la palabra donacion no es del producto
+  if (lugar) tokens.forEach((t, k) => /^don(?:acion|ar|amos|ado|ada|ados|adas)$/.test(t) && usados.add(k));
+  const { baja, motivo } = esSalida ? buscarBaja(tokens, usados) : { baja: false, motivo: '' };
+  return { para, grupo, lugar, baja, motivo };
+}
+
 // ---------- una parte: cantidad, unidad, tamaño, producto y donador ----------
 // extra: { donadores, actividades } para reconocer quien dono
 // tipo ('Ingreso' | 'Salida'): con el, "a María López" es quien compra (salida) o a quien se le compro (ingreso)
-export function interpretarParte(parte, productos, { donadores = [], actividades = [], compradores = [], proveedores = [], tipo = null } = {}) {
+// ninos, grupos, lugares: para quien es o a donde va (buscarDestino)
+export function interpretarParte(parte, productos, extra = {}) {
+  const { donadores = [], actividades = [], compradores = [], proveedores = [], tipo = null } = extra;
   // las mismas palabras normalizadas y como se escribieron (plano no cambia el largo)
   const trozos = trozosDeDictado(parte);
   const tokens = trozos.map(m => m[0]);
@@ -873,6 +979,8 @@ export function interpretarParte(parte, productos, { donadores = [], actividades
     if (t === 'cada') usados.add(k).add(k + 1);
   });
 
+  // antes que el comprador: "para Mateo" es un niño, no quien compra (si resulta ser de merchandising se vuelve a leer sin esto)
+  const destino = extra.sinDestino ? { para: [], grupo: '', lugar: '', baja: false, motivo: '' } : buscarDestino(tokens, usados, extra, tipo);
   const pago = buscarPago(tokens, usados);
   const comprador = buscarPersona(avisosComprador, tokens, originales, usados, compradores, ['a', 'para']);
   const proveedor = buscarPersona(avisosProveedor, tokens, originales, usados, proveedores, ['a', 'de', 'del']);
@@ -1045,6 +1153,10 @@ export function interpretarParte(parte, productos, { donadores = [], actividades
     else proveedor.dicho = personaNueva;
   }
 
+  // merchandising no lleva para quien ni destino: "venta de 2 tazas para Rosa" es quien compra
+  const dijoDestino = destino.para.length || destino.grupo || destino.lugar || destino.baja;
+  if (dijoDestino && esDeMerch({ producto, dudas }) && (producto || dudas.length)) return interpretarParte(parte, productos, { ...extra, sinDestino: true });
+
   let nombreDicho = deProducto.map(k => originales[k]).join(' ');
   if (!item && dosisDichas.length && !dosisEn(nombreDicho).length) nombreDicho = [nombreDicho, ...dosisDichas].filter(Boolean).join(' ');
   return {
@@ -1075,6 +1187,12 @@ export function interpretarParte(parte, productos, { donadores = [], actividades
     medioPago: pago.medioPago,
     // "todo esto lo donó..." vale para todos
     paraTodos: tokens.includes('todo') || tokens.includes('todos'),
+    // para quien es o a donde va: nombres como estan en la lista; grupo, lugar y motivo '' si no se dijeron
+    para: destino.para,
+    grupo: destino.grupo,
+    lugar: destino.lugar,
+    baja: destino.baja,
+    motivo: destino.motivo,
   };
 }
 
@@ -1161,7 +1279,9 @@ export function interpretarMezclado(texto, productos, extraDe = () => ({}), porD
 // un mismo producto puede estar en dos inventarios ("Mermelada de fresa" en Alimentos y en Merchandising):
 // "ingreso a alimentos de 3 mermeladas" o "3 mermeladas de merchandising" dice cual es
 // (el reconocedor escribe "merchandising" de varias formas: "merch", "merchan", "marchandising")
-const inventarioDicho = new RegExp(String.raw`(?:\b(?:a|al|en|de|del|para)\s+)?(?:\b(?:el|la|los)\s+)?(?:\b(?:inventario|seccion|categoria|parte)\s+(?:de\s+|del\s+)?)?\b(alimentos|salud(?:\s+(?:e|y)\s+higiene)?|merch[a-z]*|march[a-z]*ising)\b(?:\s*[:,.])?`, 'g');
+// tambien "a higiene", "a limpieza" y "a ropería" (o "ropa"): Salud, Higiene y Limpieza tienen productos parecidos
+// ("Jabón" puede estar en Higiene y en Salud)
+const inventarioDicho = new RegExp(String.raw`(?:\b(?:a|al|en|de|del|para)\s+)?(?:\b(?:el|la|los)\s+)?(?:\b(?:inventario|seccion|categoria|parte)\s+(?:de\s+|del\s+)?)?\b(alimentos|salud(?:\s+(?:e|y)\s+higiene)?|higiene|limpieza|roperia|ropa|merch[a-z]*|march[a-z]*ising)\b(?:\s*[:,.])?`, 'g');
 const conConector = /^(?:a|al|en|de|del|para|el|la|los|inventario|seccion|categoria|parte)\s/;
 // lo que va antes del inventario: nada, o termina en coma o "y": vale para lo que sigue
 const empiezaParte = /(?:^|[,.;:]|\b(?:y|e|ademas|tambien|luego|despues|aparte))\s*$/;
@@ -1171,12 +1291,20 @@ export function categoriaDe(palabra) {
   if (p.startsWith('alimento')) return 'Alimentos';
   if (p.startsWith('salud')) return 'Salud';
   if (p.startsWith('merch') || p.startsWith('march')) return 'Merchandising';
-  // estos solo llegan de la IA ("categoria": "limpieza"): en el texto dicho no se buscan,
-  // porque son parte de muchos nombres ("Trapos de limpieza", "Kit de higiene")
+  // tambien en el texto dicho; cuando son parte del nombre de un producto ("Trapos de limpieza", "Kit de higiene")
+  // no cuentan (partirPorInventario)
   if (p === 'higiene') return 'Higiene';
   if (p === 'limpieza') return 'Limpieza';
-  if (p === 'roperia') return 'Ropería';
+  if (p === 'roperia' || p === 'ropa') return 'Ropería';
   return null;
+}
+
+// "5 trapos de limpieza" con el producto "Trapos de limpieza": ese "de limpieza" es del nombre, no el inventario.
+// palabrasNombres: las palabras de cada producto; anterior: la palabra dicha justo antes; dichas: las del inventario ("de limpieza")
+function esDelNombre(palabrasNombres, anterior, dichas) {
+  if (!anterior) return false;
+  return palabrasNombres.some(n => n.some((_, j) => j > 0 && j + dichas.length <= n.length
+    && dichas.every((d, k) => n[j + k] === d) && palabraCoincide(anterior, n[j - 1])));
 }
 
 // el texto en trozos: [{ texto, categoria, alFinal }]
@@ -1186,7 +1314,8 @@ export function categoriaDe(palabra) {
 export function partirPorInventario(texto, productos = []) {
   const original = String(texto ?? '');
   const guia = plano(original);
-  const deNombres = new Set(productos.flatMap(p => plano(p.item.nombre).split(/[^a-z0-9ñ]+/)));
+  const palabrasNombres = productos.map(p => plano(p.item.nombre).split(/[^a-z0-9ñ]+/).filter(Boolean));
+  const deNombres = new Set(palabrasNombres.flat());
   const trozos = [];
   let actual = { texto: '', categoria: null, alFinal: null };
   let adelante = null;
@@ -1194,6 +1323,8 @@ export function partirPorInventario(texto, productos = []) {
   for (const m of guia.matchAll(inventarioDicho)) {
     const categoria = categoriaDe(m[1]);
     if (!categoria || (deNombres.has(m[1].split(/\s+/)[0]) && !conConector.test(m[0]))) continue;
+    const anterior = guia.slice(0, m.index).match(/([a-z0-9ñ]+)[^a-z0-9ñ]*$/)?.[1];
+    if (esDelNombre(palabrasNombres, anterior, m[0].match(/[a-z0-9ñ]+/g))) continue;
     const antes = guia.slice(desde, m.index);
     actual.texto += original.slice(desde, m.index);
     if (empiezaParte.test(antes) || !/[a-z0-9ñ]/.test(actual.texto.replace(/\b(?:y|e|de|del)\b/gi, ''))) {
@@ -1234,6 +1365,14 @@ export function interpretarDictado(texto, productos, extra = {}) {
   });
   for (const { parte, categoria } of partes) {
     const deAqui = enInventario(productos, categoria);
+    // "... para Mateo y Lucía": Lucía es otro niño del producto de antes
+    const otrosNinos = resultado.at(-1)?.para?.length ? soloNinos(parte, extra.ninos ?? []) : [];
+    if (otrosNinos.length) {
+      const anterior = resultado.at(-1);
+      anterior.para = [...new Set([...anterior.para, ...otrosNinos])];
+      anterior.dicho = `${anterior.dicho} y ${parte}`;
+      continue;
+    }
     let r = interpretarParte(parte, deAqui, extra);
     // "10 kg de avena. En 10 bolsas. Donado por la parroquia. Vence en octubre.": el reconocedor pone un punto
     // en cada pausa; lo que no nombra un producto es del anterior (salvo "todo esto lo donó...", que es para todos)

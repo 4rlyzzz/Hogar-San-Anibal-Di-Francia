@@ -61,8 +61,6 @@ PROVEEDORES = [
 ]
 COMPRADORES = [('Rosa Quispe', '987 111 222'), ('Juan Pérez', ''), ('Carmen Ruiz', '965 432 187'), ('Parroquia Santa Marta', '054 223 344'),
                ('Colegio San José', '954 112 870')]
-# niños del hogar: solo nombres de pila de ejemplo (los mismos de la app)
-NINOS = ['Mateo', 'Lucía', 'Thiago', 'Valentina']
 
 # ---------- el equipo (usuarios de la app) ----------
 # (usuario, nombre, rol, area): cada movimiento lo hace alguien del area que corresponde
@@ -184,22 +182,22 @@ ALIMENTOS = [
 
 # ---------- Salud ----------
 SALUD = [
-    ('Ácido valproico 250 mg/5 ml', 'frascos', ('Frasco', 120, 'ml'), 4, [I(50, 12, 420, 'Hospital Honorio Delgado', 'Donación libre'), S(30, 2, ['Mateo']), S(10, 2, ['Lucía'])]),
-    ('Amitriptilina 25 mg', 'blísters', ('Blíster', 10, 'unidades'), 9, [I(55, 30, 500, 'Hospital Goyeneche'), S(40, 6, ['Thiago']), S(20, 6, ['Thiago']), S(5, 6, ['Thiago'])]),
-    ('Aripiprazol 15 mg', 'blísters', ('Blíster', 10, 'unidades'), 10, [I(49, 30, 380, 'Hospital Honorio Delgado'), S(31, 6, ['Valentina']), S(12, 6, ['Valentina'])]),
-    ('Carbamazepina 200 mg', 'blísters', ('Blíster', 10, 'unidades'), 20, [I(46, 40, 450, 'Hospital Goyeneche', 'Donación libre'), S(26, 10, ['Mateo', 'Lucía']), S(7, 10, ['Mateo', 'Lucía'])]),
-    ('Clonazepam 2 mg', 'blísters', ('Blíster', 10, 'unidades'), 6, [I(43, 12, 360, 'Hospital Honorio Delgado'), S(22, 4, ['Valentina']), S(3, 4, ['Valentina'])]),
+    ('Ácido valproico 250 mg/5 ml', 'frascos', ('Frasco', 120, 'ml'), 4, [I(50, 12, 420, 'Hospital Honorio Delgado', 'Donación libre'), S(30, 2, ['Mateo Quispe']), S(10, 2, ['Diego Huamán'])]),
+    ('Amitriptilina 25 mg', 'blísters', ('Blíster', 10, 'unidades'), 9, [I(55, 30, 500, 'Hospital Goyeneche'), S(40, 6, ['Thiago Mamani']), S(20, 6, ['Thiago Mamani']), S(5, 6, ['Thiago Mamani'])]),
+    ('Aripiprazol 15 mg', 'blísters', ('Blíster', 10, 'unidades'), 10, [I(49, 30, 380, 'Hospital Honorio Delgado'), S(31, 6, ['Samuel de la Cruz']), S(12, 6, ['Samuel de la Cruz'])]),
+    ('Carbamazepina 200 mg', 'blísters', ('Blíster', 10, 'unidades'), 20, [I(46, 40, 450, 'Hospital Goyeneche', 'Donación libre'), S(26, 10, ['Mateo Quispe', 'Diego Huamán']), S(7, 10, ['Mateo Quispe', 'Diego Huamán'])]),
+    ('Clonazepam 2 mg', 'blísters', ('Blíster', 10, 'unidades'), 6, [I(43, 12, 360, 'Hospital Honorio Delgado'), S(22, 4, ['Samuel de la Cruz']), S(3, 4, ['Samuel de la Cruz'])]),
     ('Cloruro de sodio 0.9%', 'frascos', ('Frasco', 1000, 'ml'), 3, [I(41, 10, 600, 'ADRA Perú', 'Campaña de invierno'), S(15, 2)]),
-    ('Fluoxetina 20 mg', 'blísters', ('Blíster', 10, 'unidades'), 10, [I(38, 20, 400, 'Hospital Goyeneche'), S(19, 5, ['Lucía'])]),
+    ('Fluoxetina 20 mg', 'blísters', ('Blíster', 10, 'unidades'), 10, [I(38, 20, 400, 'Hospital Goyeneche'), S(19, 5, ['Diego Huamán'])]),
     ('Gasa estéril 10 x 10 cm', 'cajas', ('Caja', 20, 'unidades'), 5, [I(35, 8, 900, 'ADRA Perú'), S(17, 2), S(4, 2)]),
     ('Guantes quirúrgicos 7 1/2', 'cajas', ('Caja', 50, 'unidades'), 2, [I(52, 4, 1000, 'Hospital Honorio Delgado'), S(25, 1), S(6, 2)]),
-    ('Lactulosa 3.3 g/5 ml', 'frascos', ('Frasco', 180, 'ml'), 4, [I(37, 10, 20, 'Hospital Goyeneche', 'Donación libre'), S(16, 2, ['Thiago'])]),
-    ('Levetiracetam 1000 mg', 'cajas', ('Caja', 30, 'unidades'), 3, [I(44, 6, 520, 'Hospital Honorio Delgado'), S(23, 2, ['Mateo']), S(2, 2, ['Mateo'])]),
+    ('Lactulosa 3.3 g/5 ml', 'frascos', ('Frasco', 180, 'ml'), 4, [I(37, 10, 20, 'Hospital Goyeneche', 'Donación libre'), S(16, 2, ['Thiago Mamani'])]),
+    ('Levetiracetam 1000 mg', 'cajas', ('Caja', 30, 'unidades'), 3, [I(44, 6, 520, 'Hospital Honorio Delgado'), S(23, 2, ['Mateo Quispe']), S(2, 2, ['Mateo Quispe'])]),
     ('Lidocaína gel 2%', 'tubos', ('Tubo', 30, 'g'), 2, [I(40, 3, 300, 'ADRA Perú'), S(18, 2)]),
     ('Paracetamol 500 mg', 'cajas', ('Caja', 100, 'unidades'), 2, [I(42, 5, 640, 'Hospital Goyeneche', 'Donación libre'), S(28, 1), S(9, 1)]),
     ('Suero oral Suerox', 'botellas', ('Botella', 630, 'ml'), 5, [I(34, 15, -2, 'Colegio San José', 'Día del niño'), S(13, 5)]),
-    ('Sulpirida 200 mg', 'blísters', ('Blíster', 10, 'unidades'), 5, [I(32, 12, 410, 'Hospital Honorio Delgado'), S(14, 3, ['Valentina'])]),
-    ('Valproato de sodio 500 mg', 'blísters', ('Blíster', 10, 'unidades'), 12, [I(51, 40, 480, 'Hospital Goyeneche', 'Donación libre'), S(30, 10, ['Lucía']), S(9, 10, ['Lucía'])]),
+    ('Sulpirida 200 mg', 'blísters', ('Blíster', 10, 'unidades'), 5, [I(32, 12, 410, 'Hospital Honorio Delgado'), S(14, 3, ['Samuel de la Cruz'])]),
+    ('Valproato de sodio 500 mg', 'blísters', ('Blíster', 10, 'unidades'), 12, [I(51, 40, 480, 'Hospital Goyeneche', 'Donación libre'), S(30, 10, ['Diego Huamán']), S(9, 10, ['Diego Huamán'])]),
     ('Alcohol 70°', 'frascos', ('Frasco', 1000, 'ml'), 3, [I(26, 6, 720, 'ADRA Perú'), S(8, 2), A(0, 3, 'Salida no registrada')]),
 ]
 
@@ -271,21 +269,27 @@ ROPERIA = [
     ('otro', '1 plaza y media', 'Sábana', 6, [I(45, 12, None, 'Parroquia La Natividad', 'Navidad'), S(25, 4)]),
 ]
 # Tallas de ejemplo (nombres inventados: los reales los ingresa el hogar desde la app)
-# (nombre, casa, polo, pantalon, calzado (vacio = no requiere), nota)
+# (nombres, casa, polo, pantalon, tipo de pantalon, calzado (vacio = no requiere), tipo de calzado, nota)
+# la app muestra el primer nombre y el primer apellido: "Mateo Quispe", "Samuel de la Cruz"
+APELLIDOS = {
+    'Mateo Alejandro': 'Quispe Mamani', 'Thiago': 'Mamani Condori', 'Lucas': 'Flores Apaza', 'Diego': 'Huamán Ccama',
+    'Samuel': 'de la Cruz Rojas', 'Andrés': 'Choque Huanca', 'Bruno': 'Vargas Pari', 'Carlos Daniel': 'Torres Medina',
+    'Daniel': 'Ramos Quispe', 'Esteban': 'Ccori Layme', 'Felipe': 'Mendoza Zúñiga', 'Hugo': 'Paredes Salas',
+}
 # cuantas prendas tiene ya cada uno (polos, pantalones, calzado): a unos les falta y a otros no
 TIENE = {
-    'Mateo': (1, 1, 0), 'Thiago': (1, 1, 0), 'Lucas': (1, 0, 0), 'Diego': (0, 1, 1), 'Samuel': (0, 0, 0), 'Andrés': (1, 1, 0),
-    'Bruno': (1, 0, 1), 'Carlos': (1, 1, 1), 'Daniel': (0, 1, 1), 'Esteban': (1, 1, 1), 'Felipe': (0, 0, 0), 'Hugo': (1, 1, 0),
+    'Mateo Alejandro': (1, 1, 0), 'Thiago': (1, 1, 0), 'Lucas': (1, 0, 0), 'Diego': (0, 1, 1), 'Samuel': (0, 0, 0), 'Andrés': (1, 1, 0),
+    'Bruno': (1, 0, 1), 'Carlos Daniel': (1, 1, 1), 'Daniel': (0, 1, 1), 'Esteban': (1, 1, 1), 'Felipe': (0, 0, 0), 'Hugo': (1, 1, 0),
 }
 RESIDENTES = [
-    ('Mateo', 'Angelitos', 'S', '28', 'buzo', '', '', ''),
+    ('Mateo Alejandro', 'Angelitos', 'S', '28', 'buzo', '', '', ''),
     ('Thiago', 'Angelitos', 'M', '30', 'buzo', '', '', ''),
     ('Lucas', 'Angelitos', 'L', '32', 'buzo', '', '', ''),
     ('Diego', 'Angelitos', 'M', '30', 'buzo', '39', '', ''),
     ('Samuel', 'Angelitos', 'S', '28', 'overol', '37', 'botines de caña alta', ''),
     ('Andrés', 'Franciscos', 'M', '30', '', '39', '', ''),
     ('Bruno', 'Franciscos', 'M', '28', '', '40', '', ''),
-    ('Carlos', 'Franciscos', 'L', '32', '', '40', '', ''),
+    ('Carlos Daniel', 'Franciscos', 'L', '32', '', '40', '', ''),
     ('Daniel', 'Franciscos', 'L', '32', '', '40', '', ''),
     ('Esteban', 'Josefinos', 'L', '32', '', '42', '', ''),
     ('Felipe', 'Josefinos', 'L', '34', '', '43', '', ''),
@@ -426,7 +430,7 @@ class Command(BaseCommand):
                                     'stock_minimo': minimo}, movs, merch=False)
         hechos = sum(1 for n, casa, polo, pantalon, pantalon_tipo, calzado, calzado_tipo, nota in RESIDENTES
                      if self._post(ResidentesListCreateView, '/api/residentes/', {
-                         'nombre': n, 'casa': casa, 'polo': polo, 'pantalon': pantalon, 'pantalonTipo': pantalon_tipo,
+                         'nombre': n, 'apellidos': APELLIDOS[n], 'casa': casa, 'polo': polo, 'pantalon': pantalon, 'pantalonTipo': pantalon_tipo,
                          'calzado': calzado, 'calzadoTipo': calzado_tipo, 'nota': nota,
                          'tiene': dict(zip(categorias.PRENDAS_POR_NINO, TIENE[n]))}, saltar_repetido=True))
         self.stdout.write(f'Tallas: {hechos} nuevos')

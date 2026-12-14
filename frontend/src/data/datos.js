@@ -13,5 +13,4 @@ export const actividadesDonacion = [
   'Donación libre',
 ];
 
-// niños del hogar (solo nombre de pila)
-export const ninos = ['Mateo', 'Lucía', 'Thiago', 'Valentina'];
+// los niños del hogar ya no van aqui: salen de Ropería > Tallas (base casa_residentes)

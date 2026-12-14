@@ -120,7 +120,7 @@ export function Historial() {
             )}
             <CampoSelect grupo="historialFiltros" campo="responsable" titulo="Responsable" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'responsable'))} actual={f.responsable} />
             <CampoSelect grupo="historialFiltros" campo="producto" titulo="Producto" opciones={opcionesCon('Todos', opcionesDe(paraProductos, 'insumo'))} actual={f.producto} buscar="Buscar producto" />
-            {ninos.length > 0 && <CampoSelect grupo="historialFiltros" campo="para" titulo="Para (niño/a)" opciones={opcionesCon('Todos', ninos.some(n => / \(.+\)$/.test(n)) ? opcionesPorCasa(ninos) : ninos)} actual={f.para} buscar="Buscar niño" />}
+            {ninos.length > 0 && <CampoSelect grupo="historialFiltros" campo="para" titulo="Para (niño/a)" opciones={opcionesCon('Todos', estado.residentes.length || ninos.some(n => / \(.+\)$/.test(n)) ? opcionesPorCasa(ninos, estado.residentes) : ninos)} actual={f.para} buscar="Buscar niño" />}
             {f.categoria !== 'Merchandising' && (
               <>
                 <CampoSelect grupo="historialFiltros" campo="donador" titulo="Donador" opciones={opcionesCon('Todos', opcionesDe(estado.historial, 'donador'))} actual={f.donador} buscar="Buscar donador" />

@@ -89,6 +89,43 @@ def es_talla(talla):
     return bool(re.fullmatch(r'(X{0,3}S|M|X{0,3}L|\d{1,3}(-\d{1,3})?)', talla.upper()))
 
 
+# ---------- los niños (casa_residentes): nombre completo guardado, nombre corto en la pantalla ----------
+# "de la Cruz", "del Carpio", "San Martín": el primer apellido lleva sus particulas
+PARTICULAS_APELLIDO = ('de', 'del', 'la', 'las', 'los', 'san', 'santa')
+
+
+def apellidos_propios(texto):
+    """'QUISPE de la cruz' -> 'Quispe de la Cruz' (las particulas en minuscula)."""
+    return ' '.join(p.lower() if p.lower() in PARTICULAS_APELLIDO else p[:1].upper() + p[1:].lower()
+                    for p in str(texto or '').split())
+
+
+def nombre_corto(nombre, apellidos=''):
+    """Primer nombre y primer apellido: ('Mateo Alejandro', 'Quispe Mamani') -> 'Mateo Quispe',
+    ('Ana', 'de la Cruz Rojas') -> 'Ana de la Cruz'. Sin apellidos (datos de antes): el nombre como esta.
+    Igual que nombreCorto en frontend/src/logica/roperia.js."""
+    nombres = str(nombre or '').split()
+    if not nombres or not str(apellidos or '').strip():
+        return ' '.join(nombres)
+    primero = []
+    for p in str(apellidos).split():
+        primero.append(p)
+        if p.lower() not in PARTICULAS_APELLIDO:
+            break
+    return f"{nombres[0]} {' '.join(primero)}"
+
+
+def etiquetas_ninos(residentes):
+    """{_id: 'Mateo Quispe'}: como se eligen en la app y quedan en las salidas ("para").
+    Si dos tienen el mismo nombre corto, con su grupo: 'Mateo Quispe (Angelitos)'."""
+    cortos = {r['_id']: nombre_corto(r.get('nombre'), r.get('apellidos')) for r in residentes}
+    repetidos = [c.lower() for c in cortos.values()]
+    return {
+        r['_id']: f"{cortos[r['_id']]} ({r['casa']})" if repetidos.count(cortos[r['_id']].lower()) > 1 and r.get('casa') else cortos[r['_id']]
+        for r in residentes
+    }
+
+
 def unidad_prenda(prenda, elegida=None):
     """El calzado va en pares; 'otro' como lo elija quien lo crea (medias: pares, frazadas: unidades)."""
     if prenda == 'otro' and elegida in ('unidades', 'pares'):
