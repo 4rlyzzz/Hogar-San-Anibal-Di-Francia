@@ -30,7 +30,7 @@ def _lista(nombre, defecto=''):
 
 
 # Todas las credenciales salen de variables de entorno:
-# en tu PC de backend/.env, en Railway de la pestaña Variables (ver DESPLIEGUE.md)
+# en tu PC de backend/.env, en Railway de la pestaña Variables
 SECRET_KEY = os.getenv('SECRET_KEY')
 if not SECRET_KEY:
     raise ImproperlyConfigured('Falta la variable de entorno SECRET_KEY (ver backend/.env.example)')
