@@ -62,8 +62,6 @@ Igual en frontend: copiar `frontend/.env.example` como `frontend/.env` (ya trae 
 
 > **Error de SECRET_KEY:** si el backend dice que falta la variable SECRET_KEY, agrégala a tu `backend/.env`
 
-> **Publicar en internet:** ver [DESPLIEGUE.md](DESPLIEGUE.md) (Railway).
-
 Entrar a la carpeta **backend** y hacer la migracion:
 
 ```powershell
@@ -177,14 +175,14 @@ Lo que ya existe se deja como está: solo crea lo que falta (bases, permisos e �
 Antes de subir cambios (o después de un pull), revisa que todo lo que ya funcionaba siga funcionando. En una terminal en la raíz ejecutar:
 
 ```powershell
-.\pruebas.ps1
+.\couchDB\pruebas.ps1
 ```
 
 Ejecuta, en orden: la revisión de Django, las pruebas del backend (login, sesiones, inventario, movimientos de stock, donadores, usuarios y comandos), las pruebas de la lógica del frontend (validaciones, lotes, alertas, filtros, historial y dictado), el lint y el build. Al final muestra un resumen; si algo falla, termina con error y dice qué paso falló.
 
 - No necesita CouchDB encendido ni toca la base real: el backend se prueba con una CouchDB falsa en memoria.
 - Sí necesita el `backend/.env` con `SECRET_KEY` (sección 3); sin él falla en el primer paso.
-- `.\pruebas.ps1 -Rapido` corre solo las pruebas (sin lint ni build).
+- `.\couchDB\pruebas.ps1 -Rapido` corre solo las pruebas (sin lint ni build).
 - Por separado: `python manage.py test api` (en **backend**) o `npm test` (en **frontend**).
 - Las pruebas están en `backend/api/tests/` y `frontend/pruebas/`. Al agregar una funcionalidad nueva, agrega también su prueba.
 

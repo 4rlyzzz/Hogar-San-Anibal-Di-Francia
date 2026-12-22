@@ -123,7 +123,7 @@ def que_borrar(archivos, ahora, diarios=7, semanales=4, mensuales=12, horas=0):
 def token_acceso(client_id, client_secret, refresh_token):
     """Pide a Google un permiso de acceso de una hora con el refresh token de autorizar_drive."""
     if not (client_id and client_secret and refresh_token):
-        raise ErrorRespaldo('Faltan DRIVE_CLIENT_ID, DRIVE_CLIENT_SECRET o DRIVE_REFRESH_TOKEN (ver DESPLIEGUE.md)')
+        raise ErrorRespaldo('Faltan DRIVE_CLIENT_ID, DRIVE_CLIENT_SECRET o DRIVE_REFRESH_TOKEN')
     r = requests.post(URL_TOKEN, data={
         'client_id': client_id, 'client_secret': client_secret,
         'refresh_token': refresh_token, 'grant_type': 'refresh_token',

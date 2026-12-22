@@ -1,6 +1,6 @@
 # Pruebas de regresion: revisa que todo lo que ya funciona siga funcionando.
-# Ejecutar desde la raiz del proyecto:   .\pruebas.ps1
-# Solo pruebas, sin lint ni build:       .\pruebas.ps1 -Rapido
+# Ejecutar desde la raiz del proyecto:   .\couchDB\pruebas.ps1
+# Solo pruebas, sin lint ni build:       .\couchDB\pruebas.ps1 -Rapido
 #
 # No necesita CouchDB encendido ni toca la base real: el backend usa una CouchDB falsa en memoria.
 
@@ -8,7 +8,8 @@ param(
     [switch]$Rapido
 )
 
-$raiz = $PSScriptRoot
+# el script esta en couchDB\: la raiz del proyecto es la carpeta de arriba
+$raiz = Split-Path $PSScriptRoot -Parent
 $resultados = @()
 
 function Paso($nombre, $carpeta, [scriptblock]$comando) {
@@ -29,8 +30,9 @@ function Paso($nombre, $carpeta, [scriptblock]$comando) {
     $script:resultados += [pscustomobject]@{ Paso = $nombre; Resultado = $(if ($ok) { 'OK' } else { 'FALLO' }); Segundos = $segundos }
 }
 
-# python del entorno virtual (si no existe, el del sistema)
-$python = Join-Path $raiz ".venv\Scripts\python.exe"
+# python del entorno virtual (venv\ o .venv\ en la raiz; si no hay, el del sistema)
+$python = Join-Path $raiz "venv\Scripts\python.exe"
+if (-not (Test-Path $python)) { $python = Join-Path $raiz ".venv\Scripts\python.exe" }
 if (-not (Test-Path $python)) { $python = "python" }
 
 # credenciales falsas: las pruebas nunca deben poder conectarse a la CouchDB real

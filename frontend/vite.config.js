@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 
 // Content-Security-Policy de index.html: solo deja correr el js de la app y hablar con el backend.
-// El backend sale de VITE_API_URL (en Railway se define antes del build: ver DESPLIEGUE.md).
+// El backend sale de VITE_API_URL (en Railway se define antes del build).
 // - wasm-unsafe-eval: compilar el WebAssembly del lector de codigos (no permite eval de texto)
 // - google: el reconocimiento de voz de Chrome
 function politicaSeguridad(origenApi, desarrollo) {
