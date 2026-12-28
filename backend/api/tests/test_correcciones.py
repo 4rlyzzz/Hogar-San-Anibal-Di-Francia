@@ -114,6 +114,57 @@ class CorregirInicialTests(PruebaAPI):
         self.assertEqual(len(self.couch.leer('producto', self.p['_id'])['lotes']), 2)
 
 
+class CorregirTodosTests(PruebaAPI):
+    def caso(self, nombre, salida_creada='2026-12-21T17:33:00+00:00', quien_sale='usuario:ruth'):
+        p = self.crear_producto(nombre, 'salud', 'tabletas', cantidad=88, lotes=[
+            {**self.lote(100, 0, ingreso='2026-12-15T16:48:00+00:00'), 'cantidad': 180},
+            {**self.lote(200, 88, ingreso='2026-12-21T17:36:00+00:00'), 'cantidad': 88},
+        ])
+        base = {'producto_id': p['_id'], 'categoria': 'Salud', 'insumo': nombre, 'usuario_id': 'usuario:ruth'}
+        self.couch.poner('movimiento', {**base, 'movimiento': 'Ingreso', 'inicial': True, 'cantidad': 180, 'loteId': 100,
+                                        'saldo': 180, 'creado': '2026-12-15T16:48:00+00:00'})
+        self.couch.poner('movimiento', {**base, 'movimiento': 'Salida', 'cantidad': 180, 'saldo': 0, 'usuario_id': quien_sale,
+                                        'lotes': [{'id': 100, 'cantidad': 180}], 'creado': salida_creada})
+        self.couch.poner('movimiento', {**base, 'movimiento': 'Ingreso', 'cantidad': 88, 'loteId': 200, 'saldo': 88,
+                                        'creado': '2026-12-21T17:36:00+00:00'})
+        return p
+
+    def setUp(self):
+        super().setUp()
+        self.uno = self.caso('Ibuprofeno')
+        self.dos = self.caso('Amoxicilina')
+        self.lejos = self.caso('Gasas', salida_creada='2026-12-20T10:00:00+00:00')
+        self.otra = self.caso('Alcohol', quien_sale='usuario:elizabeth')
+        self.bien = self.crear_producto('Paracetamol', 'salud', 'tabletas', cantidad=10, lotes=[self.lote(1, 10)])
+        self.couch.poner('movimiento', {'producto_id': self.bien['_id'], 'movimiento': 'Ingreso', 'inicial': True,
+                                        'cantidad': 10, 'loteId': 1, 'saldo': 10, 'creado': '2026-12-01T10:00:00+00:00'})
+
+    def movimientos(self, p):
+        return [m for m in self.couch.todos('movimiento') if m['producto_id'] == p['_id']]
+
+    def test_sin_si_solo_lista_los_que_tienen_el_error(self):
+        texto = correr('corregir_inicial', '--todos')
+        self.assertIn('"Amoxicilina"', texto)
+        self.assertIn('"Ibuprofeno"', texto)
+        for nombre in ('Gasas', 'Alcohol', 'Paracetamol'):
+            self.assertNotIn(nombre, texto)
+        self.assertIn('2 productos', texto)
+        self.assertEqual(len(self.movimientos(self.uno)), 3)
+
+    def test_corrige_todos_menos_los_excluidos(self):
+        correr('corregir_inicial', '--todos', '--excepto', 'amoxicilina', '--si')
+        self.assertEqual([(m['cantidad'], m['saldo']) for m in self.movimientos(self.uno)], [(88, 88)])
+        self.assertEqual(len(self.movimientos(self.dos)), 3)
+        self.assertEqual(len(self.movimientos(self.lejos)), 3)
+        self.assertIn('Amoxicilina', correr('corregir_inicial', '--todos'))
+        self.assertIn('Gasas', correr('corregir_inicial', '--todos', '--minutos', '2000'))
+
+    def test_pide_producto_o_todos(self):
+        for args in ((), ('Ibuprofeno', '--todos'), ('--todos', '--excepto', 'Nadie')):
+            with self.subTest(args), self.assertRaises(CommandError):
+                correr('corregir_inicial', *args)
+
+
 class PonerSubcategoriaTests(PruebaAPI):
     def setUp(self):
         super().setUp()
