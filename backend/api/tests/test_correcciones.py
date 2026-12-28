@@ -207,3 +207,27 @@ class PonerSubcategoriaTests(PruebaAPI):
         for args in (('roperia', 'medicamentos'), ('salud', 'corporal'), ('salud', 'medicamentos', '--excepto', 'Nadie')):
             with self.subTest(args), self.assertRaises(CommandError):
                 correr('poner_subcategoria', *args)
+
+
+class CambiarAreaTests(PruebaAPI):
+    def setUp(self):
+        super().setUp()
+        self.eli = self.crear_usuario('secretaria', 'Usuario', nombre='Elizabeth', area='Almacén')
+
+    def test_sin_si_no_cambia_nada(self):
+        self.assertIn('Almacén -> Secretaría', correr('cambiar_area', 'elizabeth', 'secretaria'))
+        self.assertEqual(self.couch.leer('usuario', self.eli['_id'])['area'], 'Almacén')
+
+    def test_cambia_sin_dejar_actividad(self):
+        correr('cambiar_area', 'Elizabeth', 'secretaria', '--si')
+        doc = self.couch.leer('usuario', self.eli['_id'])
+        self.assertEqual(doc['area'], 'Secretaría')
+        self.assertNotIn('cambios', doc)
+        self.assertNotIn('cambios', self.couch.leer('usuario', self.admin['_id']))
+        self.assertEqual(doc['clave'], self.eli['clave'])
+        self.assertIn('ya es de Secretaría', correr('cambiar_area', 'secretaria', 'Secretaría', '--si'))
+
+    def test_rechazos(self):
+        for args in (('Nadie', 'cocina'), ('Elizabeth', '1')):
+            with self.subTest(args), self.assertRaises(CommandError):
+                correr('cambiar_area', *args)
