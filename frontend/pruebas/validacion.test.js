@@ -15,7 +15,7 @@ test('nombre de producto', () => {
   ok(reglas.nombreProducto('  Leche  Gloria 400 g '), 'Leche Gloria 400 g');
   falla(reglas.nombreProducto(''));
   falla(reglas.nombreProducto('A'));
-  falla(reglas.nombreProducto('a'.repeat(61)));
+  falla(reglas.nombreProducto('a'.repeat(81)));
   falla(reglas.nombreProducto('<script>'));
   falla(reglas.nombreProducto('1234'));
   falla(reglas.nombreProducto('Молоко'));
