@@ -1,3 +1,5 @@
+export { formatoNombre, formatoTexto, nombrePersona } from './formato.js';
+
 // funciones que se usan en varias partes (sin pantalla)
 
 // 'Administración' -> 'AD', 'María López' -> 'ML'
@@ -148,28 +150,6 @@ export function textoTotal(item) {
     medida = mayor[medida];
   }
   return `${Math.round(total * 100) / 100} ${medida} en total`;
-}
-
-// ---------- nombres de productos con el mismo formato ----------
-// 'leche evaporada gloria 1 l' -> 'Leche Evaporada Gloria 1 L'
-// las palabras cortas (de, en, con...) van en minuscula, salvo al inicio;
-// las medidas quedan como se escriben (g, kg, ml, L) y lo que ya trae mayusculas no se toca (UHT, M)
-const conectores = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'o', 'u', 'en', 'con', 'sin', 'para', 'por', 'a', 'al', 'x']);
-const medidasEscritas = { g: 'g', kg: 'kg', mg: 'mg', ml: 'ml', l: 'L', cc: 'cc', oz: 'oz', lb: 'lb', gr: 'g' };
-
-export function formatoNombre(texto) {
-  const limpio = String(texto).trim();
-  // todo en mayusculas (bloq mayus): las palabras largas se normalizan, las siglas cortas (UHT) quedan
-  const todoMayuscula = limpio === limpio.toUpperCase() && /\p{L}{4}/u.test(limpio);
-  return limpio.split(/\s+/).map((original, i) => {
-    const palabra = todoMayuscula && original.length > 3 ? original.toLowerCase() : original;
-    const minuscula = palabra.toLowerCase();
-    if (minuscula in medidasEscritas && i > 0) return medidasEscritas[minuscula];
-    // solo letras y todo en minuscula: se le pone mayuscula
-    if (palabra !== minuscula || !/^\p{L}+$/u.test(palabra)) return palabra;
-    if (i > 0 && conectores.has(minuscula)) return minuscula;
-    return minuscula.charAt(0).toUpperCase() + minuscula.slice(1);
-  }).join(' ');
 }
 
 // 'Leche Évaporada' -> ['leche', 'evaporada']
@@ -405,13 +385,4 @@ export function redondear(n) {
 
 export function fechaActual() {
   return textoFecha(new Date());
-}
-
-// nombre de una persona con mayuscula en cada palabra: "ana maría de la cruz" -> "Ana María de la Cruz"
-// (lo demas queda como se escribio; las mismas reglas estan en _nombre_persona del backend)
-const particulas = ['de', 'del', 'la', 'las', 'los', 'y'];
-export function nombrePersona(nombre) {
-  return String(nombre ?? '').trim().split(/\s+/)
-    .map((p, i) => (i > 0 && particulas.includes(p.toLowerCase()) ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1)))
-    .join(' ');
 }

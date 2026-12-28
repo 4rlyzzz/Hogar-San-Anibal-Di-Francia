@@ -1,0 +1,50 @@
+{
+  "nombre": [
+    ["leche evaporada gloria 1 l", "Leche Evaporada Gloria 1 L"],
+    ["harina de trigo 500 GR", "Harina de Trigo 500 g"],
+    ["LECHE UHT", "Leche UHT"],
+    ["SAL DE MESA", "Sal de Mesa"],
+    ["betametasona+clotrimazol+gentamicina 0.05 g", "Betametasona + Clotrimazol + Gentamicina 0.05 g"],
+    ["Risperidona 2MG", "Risperidona 2 mg"],
+    ["Risperidona 2 mg", "Risperidona 2 mg"],
+    ["Cefalexina 500 mg tabl.", "Cefalexina 500 mg Tabl"],
+    ["Clavam Duo Amoxicilina +acido Clavulonico 400mg+57mg/5ml", "Clavam Duo Amoxicilina + Acido Clavulonico 400 mg + 57 mg/5 ml"],
+    ["Cloruro DE Sodio 9%", "Cloruro de Sodio 9%"],
+    ["GASAS 10X10 Cm", "Gasas 10 x 10 cm"],
+    ["Simeticona 80 m/ml (gaseovet )", "Simeticona 80 m/ml (Gaseovet)"],
+    ["trio.val (par/fen/clorf /5000/5/2mg)", "Trio.val (par/fen/clorf /5000/5/2 mg)"],
+    ["Omeprazol 20 mg (capsula DE Liberacion retradada)", "Omeprazol 20 mg (Capsula de Liberacion Retradada)"],
+    ["Sucralex Sucralfato 1g/5ml Suspension Oral", "Sucralex Sucralfato 1 g/5 ml Suspension Oral"],
+    ["Salbutamol 5 MG/ML", "Salbutamol 5 mg/ml"],
+    ["Sondas Nelaton #16", "Sondas Nelaton #16"],
+    ["Vitamina E", "Vitamina E"],
+    ["VITAMINA B12", "Vitamina B12"],
+    ["PANETÓN D'ONOFRIO", "Panetón D'Onofrio"],
+    ["Avena 3 Ositos", "Avena 3 Ositos"],
+    ["Polo XL", "Polo XL"],
+    ["Pañal Plenitud Talla g", "Pañal Plenitud Talla G"],
+    ["PAÑAL TALLA XL", "Pañal Talla XL"],
+    ["Pañales para adulto talla G", "Pañales para Adulto Talla G"],
+    ["", ""]
+  ],
+  "texto": [
+    ["RECOJO DE MEDICAMENTOS", "Recojo de medicamentos"],
+    ["LO COMPRAMOS EN GOYONECHE C/U 10 SOLES", "Lo compramos en Goyoneche c/u 10 soles"],
+    ["CADA 24 HORAS .ORDEN MEDICA DR JOAQUIN", "Cada 24 horas. Orden medica Dr Joaquin"],
+    ["BOTICA PIERINELLA FRENTE AL HONORIO DELGADO", "Botica Pierinella frente al Honorio Delgado"],
+    ["compra de Ruth", "Compra de Ruth"],
+    ["tomó 5ML cada 8 horas", "Tomó 5 ml cada 8 horas"],
+    ["Traer DNI y SIS", "Traer DNI y SIS"],
+    ["SIS", "SIS"],
+    ["primera línea\nsegunda  línea", "Primera línea\nsegunda línea"],
+    ["S/ 24375.00", "S/ 24375.00"],
+    ["", ""]
+  ],
+  "persona": [
+    ["MANUEL DE LA CRUZ", "Manuel de la Cruz"],
+    ["ana maría de la cruz", "Ana María de la Cruz"],
+    ["Ana McDonald", "Ana McDonald"],
+    ["Mateo Quispe (Angelitos)", "Mateo Quispe (Angelitos)"],
+    ["", ""]
+  ]
+}

@@ -102,7 +102,7 @@ class ProductoMerchTests(MerchBase):
         self.assertEqual(self.crear(PANETON).status_code, 201)
 
     def test_nombre_demasiado_largo(self):
-        r = self.crear(POLO, nombre='Polo conmemorativo del aniversario número cincuenta')
+        r = self.crear(POLO, nombre='Polo conmemorativo del aniversario número cincuenta de la casa hogar')
         self.assertEqual(r.status_code, 400)
         self.assertIn('muy largo', r.data['error'])
 
