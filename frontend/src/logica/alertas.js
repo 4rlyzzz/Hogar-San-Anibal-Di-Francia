@@ -152,5 +152,16 @@ export function calcularAlertas(estado) {
   return inventarios.flatMap(({ categoria, lista }) => alertasDe(estado[lista] ?? [], categoria, riesgos)).sort(porPrioridad);
 }
 
+// las areas que no se llaman igual que su inventario
+const otrosNombres = { medicina: 'Salud', enfermeria: 'Salud', cocina: 'Alimentos', merch: 'Merchandising' };
+const comparable = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+// las alertas que ve primero cada area; 'Todas' si no tiene inventario o no hay nada pendiente en el suyo
+export function areaDeAlertas(areaCuenta, alertas) {
+  const suya = comparable(areaCuenta);
+  const categoria = otrosNombres[suya] ?? inventarios.find(i => comparable(i.categoria) === suya)?.categoria;
+  return alertas.some(a => a.categoria === categoria) ? categoria : 'Todas';
+}
+
 const rangoTipo = f => tipos.findIndex(t => f.tipo.startsWith(t));
 const porPrioridad = (a, b) => orden.indexOf(a.prioridad) - orden.indexOf(b.prioridad) || rangoTipo(a) - rangoTipo(b);

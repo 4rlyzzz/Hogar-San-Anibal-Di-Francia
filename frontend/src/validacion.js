@@ -2,6 +2,8 @@
 // no usa el DOM, asi se puede reusar en React o en el backend
 // cada regla devuelve { ok, valor } o { ok: false, error }
 
+import { isoDe } from './logica/fechas.js';
+
 // ---------- limpieza ----------
 
 // caracteres invisibles (saltos de linea, tabulaciones, etc.)
@@ -110,9 +112,10 @@ export function fechaValida(iso) {
   return fecha.getFullYear() === anio && fecha.getMonth() === mes - 1 && fecha.getDate() === dia;
 }
 
-function isoDe(fecha) {
-  const dos = n => String(n).padStart(2, '0');
-  return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
+// para apagar en el calendario los dias que no se pueden elegir
+export function limitesVencimiento() {
+  const hoy = new Date();
+  return { min: isoDe(hoy), max: isoDe(new Date(hoy.getFullYear() + 10, hoy.getMonth(), hoy.getDate())) };
 }
 
 // no puede haber pasado ni ser de mas de 10 años
@@ -120,10 +123,9 @@ export function vencimiento(entrada) {
   const valor = limpiarTexto(entrada);
   if (!fechaValida(valor)) return { ok: false, error: 'La fecha de vencimiento no es válida.' };
 
-  const hoy = new Date();
-  const limite = new Date(hoy.getFullYear() + 10, hoy.getMonth(), hoy.getDate());
-  if (valor < isoDe(hoy)) return { ok: false, error: 'Esa fecha ya pasó: si el producto está vencido, no lo registres.' };
-  if (valor > isoDe(limite)) return { ok: false, error: 'La fecha de vencimiento está demasiado lejos. Revísala.' };
+  const { min, max } = limitesVencimiento();
+  if (valor < min) return { ok: false, error: 'Esa fecha ya pasó: si el producto está vencido, no lo registres.' };
+  if (valor > max) return { ok: false, error: 'La fecha de vencimiento está demasiado lejos. Revísala.' };
   return { ok: true, valor };
 }
 

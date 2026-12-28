@@ -1,7 +1,7 @@
 import { useEstado } from '../estado.js';
-import { cambiar } from '../acciones.js';
+import { cambiar, miArea } from '../acciones.js';
 import { inventarios, nombreCategoria } from '../logica/comunes.js';
-import { calcularAlertas, orden, grupos, coloresPrioridad } from '../logica/alertas.js';
+import { areaDeAlertas, calcularAlertas, orden, grupos, coloresPrioridad } from '../logica/alertas.js';
 import { tamanosAlertas } from '../logica/paginas.js';
 import { Encabezado, usePaginacion, Paginacion } from '../components/Comunes.jsx';
 import { Desplegable } from '../components/Desplegable.jsx';
@@ -24,7 +24,7 @@ function Grupo({ prioridad, alertas, area, elegida }) {
 export function Alertas() {
   const estado = useEstado();
   const todas = calcularAlertas(estado);
-  const area = estado.alertasArea;
+  const area = estado.alertasArea ?? areaDeAlertas(miArea(), todas);
   const filas = todas.filter(a => area === 'Todas' || a.categoria === area);
   const hay = prioridad => filas.some(a => a.prioridad === prioridad);
   // si el grupo elegido quedo vacio, se ve el primero que tenga algo
