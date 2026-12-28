@@ -1,4 +1,5 @@
 import { disponible, cantidadVencida, diasHasta, mediosPago } from './comunes.js';
+import { formatoNombre } from './formato.js';
 import { lotesCon, estaVencido } from './lotes.js';
 
 export const CATEGORIA = 'Merchandising';
@@ -79,7 +80,7 @@ export const llevaProveedor = item => item.tipoMerch === 'paneton' || item.tipoM
 export const pideProveedor = item => item.tipoMerch === 'promocional';
 export const llevaCosto = item => item.tipoMerch === 'paneton' || item.tipoMerch === 'promocional';
 
-const comparable = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(Boolean).join(' ');
+const comparable = t => formatoNombre(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(Boolean).join(' ');
 
 // el nombre sin su presentacion al final ("Panetón Clásico D'Onofrio caja 500 g" -> "Panetón Clásico D'Onofrio")
 export function baseMerch(item) {

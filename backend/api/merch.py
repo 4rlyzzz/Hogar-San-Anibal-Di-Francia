@@ -20,7 +20,7 @@ MEDIOS_PAGO = ('efectivo', 'yape-plin', 'transferencia')
 
 DINERO_MAXIMO = 100000
 IGV = 0.18
-LARGO_NOMBRE = 60
+LARGO_NOMBRE = 80
 
 
 class DatoInvalido(Exception):

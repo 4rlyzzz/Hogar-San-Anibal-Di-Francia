@@ -33,7 +33,7 @@ import { usuario, actividadesDonacion } from './data/datos.js';
 import { reglas, cantidadDe, cantidadMaxima, numero as reglaNumero, limpiarTexto, fechaFiltro, largos } from './validacion.js';
 import {
   iniciales, nombrePersona, nombreCategoria, motivoCorreccion, motivosAjuste, motivosBajaRopa, movimientosEntre, palabras, coincideNombre, palabrasEnComun,
-  pluralizar, envaseSingular, mismoId, redondear, ninosDe, textoPresentacion, formatoNombre, momento,
+  pluralizar, envaseSingular, mismoId, redondear, ninosDe, textoPresentacion, formatoNombre, formatoTexto, momento,
   inventarios, inventarioDe, categoriaDeBase, subcategoriasInventario, nombreSubcategoria,
 } from './logica/comunes.js';
 import { nombrePrenda, prendas, unidadPrenda, tallaNormal, residenteDesdeDoc, ordenResidentes, casasSugeridas, etiquetasNinos, nombreCorto, nombreCompleto, apellidosPropios, prendasConTalla, minimosIniciales, tallaLibre } from './logica/roperia.js';
@@ -242,6 +242,11 @@ function movimientoDesdeDoc(doc) {
     // el nombre de la cuenta (no cambia); nunca el usuario con el que se entra, que si puede cambiar
     responsable: nombrePersona(doc.responsable || cuentaPorId(doc.usuario_id)?.nombre) || 'Sin responsable',
     donador: nombreDonador(doc.donador),
+    // los de antes se muestran con el mismo formato que los nuevos (en la base no se cambia nada)
+    ...(doc.actividad && { actividad: formatoTexto(doc.actividad) }),
+    ...(doc.observaciones && { observaciones: formatoTexto(doc.observaciones) }),
+    ...(doc.nota && { nota: formatoTexto(doc.nota) }),
+    ...(Array.isArray(doc.para) && { para: doc.para.map(nombrePersona) }),
     ...(doc.proveedor && { proveedor: nombreDonador(doc.proveedor) }),
     ...(doc.comprador && { comprador: nombreDonador(doc.comprador) }),
   };
@@ -1398,15 +1403,24 @@ function sufijosViejos(p) {
   return [`${p.envase || envaseSingular(p.unidad)} ${tamano}`, tamano];
 }
 
+// 'Cefalexina 500 mg tabl.' -> 'Cefalexina 500 mg': si ya se cuenta en tabletas, no se repite en el nombre
+const formas = { tabletas: /[ (]+(tabl?|tabs|tabletas?)\.?\)?$/i, 'cápsulas': /[ (]+(caps?|c[aá]psulas?)\.?\)?$/i };
+function sinForma(nombre, p) {
+  const forma = formas[p.unidad] ?? formas[p.medida];
+  const corto = forma ? nombre.replace(forma, '') : nombre;
+  return corto.length > 1 ? corto : nombre;
+}
+
 // el nombre sin su presentacion al final: 'Leche Evaporada Gloria lata 400 g' -> 'Leche Evaporada Gloria'
 export function baseDe(nombre, p) {
   for (const sufijo of [sufijoTamano(p), ...sufijosViejos(p)]) {
-    if (nombre.toLowerCase().endsWith(` ${sufijo.toLowerCase()}`)) return nombre.slice(0, -sufijo.length - 1);
+    if (nombre.toLowerCase().endsWith(` ${sufijo.toLowerCase()}`)) return sinForma(nombre.slice(0, -sufijo.length - 1), p);
   }
-  return nombre;
+  return sinForma(nombre, p);
 }
 
-const mismaBase = (a, b) => palabras(a).join(' ') === palabras(b).join(' ');
+// 'Risperidona 2MG' y 'Risperidona 2 mg' son el mismo
+const mismaBase = (a, b) => palabras(formatoNombre(a)).join(' ') === palabras(formatoNombre(b)).join(' ');
 
 // los tamaños que ya hay de ese producto, incluidos los nuevos de la lista: [{ item, categoria, nuevo }]
 function familia(base, exceptoItem) {

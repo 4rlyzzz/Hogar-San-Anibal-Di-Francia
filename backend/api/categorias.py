@@ -140,4 +140,4 @@ def nombre_prenda(prenda):
         partes = [detalle[:1].upper() + detalle[1:], f'talla {talla}' if es_talla(talla) else talla]
     else:
         partes = [PRENDAS[prenda['prenda']], f'talla {talla}', detalle]
-    return ' '.join(p for p in partes if p)[:60]
+    return ' '.join(p for p in partes if p)[:80]

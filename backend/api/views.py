@@ -279,7 +279,7 @@ class InventarioListCreateView(APIView):
             return self._crear_merch(datos, minimo)
         doc_data = {
             'tipo': 'producto',
-            'nombre': ' '.join(str(datos.get('nombre', '')).split())[:60],
+            'nombre': ' '.join(str(datos.get('nombre', '')).split())[:80],
             'categoria': categoria,
             # nace sin stock: lo que entra se registra con un ingreso (movimientos/)
             'cantidad': 0,
@@ -386,7 +386,7 @@ class InventarioDetailView(APIView):
             return Response({'error': str(e)}, status=400)
 
         if 'nombre' in doc_data:
-            doc_data['nombre'] = ' '.join(str(doc_data['nombre']).split())[:60]
+            doc_data['nombre'] = ' '.join(str(doc_data['nombre']).split())[:80]
             actual, status_code = get_document_by_id(doc_id, 'producto')
             if status_code != 200:
                 return Response(actual, status=status_code)
