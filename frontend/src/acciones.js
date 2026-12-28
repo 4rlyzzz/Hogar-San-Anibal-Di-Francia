@@ -76,7 +76,7 @@ export const medidaEntera = medida => ['unidades', 'tabletas', 'cápsulas'].incl
 // roles validos
 export const roles = ['Usuario', 'Administrador'];
 // areas donde trabaja cada cuenta; con "+ Otra área" se agregan mas (salen de las cuentas que ya las tienen)
-export const areasCuenta = ['Almacén', 'Cocina', 'Dirección', 'Limpieza', 'Medicina', 'Secretaría', 'Terapia', 'Voluntario'];
+export const areasCuenta = ['Almacén', 'Asistencia social', 'Cocina', 'Dirección', 'Limpieza', 'Medicina', 'Secretaría', 'Terapia', 'Voluntario'];
 
 // ---------- errores de validacion ----------
 // campo: el input que hay que marcar
@@ -693,7 +693,7 @@ function entrar(cuenta) {
   guardarSesion(cuenta);
 
   estado.seccion = 'Inicio';
-  estado.alertasArea = 'Todas';
+  estado.alertasArea = null;
   estado.alertasPrioridad = 'Alta';
   estado.filtro = 'Todos';
   estado.busqueda = '';

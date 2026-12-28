@@ -129,6 +129,13 @@
     white-space: nowrap;
   }
 
+  /* si solo hay un boton, va al lado del titulo */
+  .encabezado:has(> .encabezado-derecha > .btn-descargar:only-child) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
   .encabezado-derecha .btn-descargar {
     flex-shrink: 0;
     justify-content: center;
@@ -496,10 +503,10 @@
 
   /* usuario: rol y desactivar quedan en su panel (se abre al tocarlo) */
   .usuario-fila {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'usuario estado'
-      'acceso actividad';
+      'usuario usuario estado'
+      'acceso actividad actividad';
     gap: 6px 10px;
     padding: 11px 14px;
   }

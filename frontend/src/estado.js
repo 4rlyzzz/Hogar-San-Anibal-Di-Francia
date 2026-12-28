@@ -11,7 +11,8 @@ export const estado = {
   grafico: { vista: 'Movimientos', periodo: 'Mes', categoria: 'Alimentos' },
   usuarios: { rol: 'Todos', estado: 'Todos', area: 'Todos', orden: 'acceso', invertido: false },
   // Alertas: 'Todas' o una categoria del inventario
-  alertasArea: 'Todas',
+  // null: las de su area
+  alertasArea: null,
   // el grupo que se ve: 'Alta', 'Media' o 'Baja'
   alertasPrioridad: 'Alta',
   historialFiltros: filtrosHistorialVacios(),

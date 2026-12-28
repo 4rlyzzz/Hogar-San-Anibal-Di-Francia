@@ -135,3 +135,7 @@ export const IconoLimpieza = () => (
 export const IconoRoperia = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M9 4.2 4 6.5l1.8 4.2 2.2-.9V19.8h8v-10l2.2.9L20 6.5l-5-2.3a3 3 0 0 1-6 0Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>
 );
+
+export const IconoAgenda = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="5.5" width="16" height="15" rx="2.5" stroke="currentColor" strokeWidth="1.6"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M8.5 14h2M13.5 14h2M8.5 17h2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
+);

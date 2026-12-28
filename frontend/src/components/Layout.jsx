@@ -4,8 +4,8 @@ import { useEstado } from '../estado.js';
 import { usuario } from '../data/datos.js';
 import { largos } from '../validacion.js';
 import { IconoBuscar, IconoCampana, IconoFijar, IconoMas, IconoMicrofono } from '../assets/iconos.jsx';
-import { irA, buscar, fijarMenu, agregar, empezarDictado, abrirModal, cerrarModal } from '../acciones.js';
-import { calcularAlertas } from '../logica/alertas.js';
+import { irA, buscar, fijarMenu, agregar, empezarDictado, abrirModal, cerrarModal, miArea } from '../acciones.js';
+import { areaDeAlertas, calcularAlertas } from '../logica/alertas.js';
 import logo from '../assets/logo.png';
 import { Ventana } from './Ventana.jsx';
 import { enBarra, seccionesVisibles } from './secciones.js';
@@ -140,8 +140,10 @@ export function Layout() {
   // si no puede ver la seccion, va a Inicio
   const seccion = seccionesVisibles().some(s => s.nombre === estado.seccion) ? estado.seccion : 'Inicio';
   const masAbierto = estado.modal?.tipo === 'mas';
-  // numero de la campanita: alertas urgentes
-  const urgentes = calcularAlertas(estado).filter(a => a.prioridad === 'Alta').length;
+  // numero de la campanita: alertas urgentes de su area
+  const alertas = calcularAlertas(estado);
+  const suya = areaDeAlertas(miArea(), alertas);
+  const urgentes = alertas.filter(a => a.prioridad === 'Alta' && (suya === 'Todas' || a.categoria === suya)).length;
 
   // el css usa la seccion actual y si el menu esta fijo
   useEffect(() => {
