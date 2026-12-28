@@ -1,3 +1,5 @@
+import os
+import tempfile
 from io import StringIO
 
 from django.core.management import call_command
@@ -231,3 +233,36 @@ class CambiarAreaTests(PruebaAPI):
         for args in (('Nadie', 'cocina'), ('Elizabeth', '1')):
             with self.subTest(args), self.assertRaises(CommandError):
                 correr('cambiar_area', *args)
+
+
+class CargarNinosTests(PruebaAPI):
+    TXT = ('\ufeffGRUPO UNO:\nMateo Quispe Mamani\n  Juan Pablo   Rojas Flores \n\ngrupo dos:\n'
+           'Luis del Carmen Soto Vera\nAna / de la Cruz Rojas\n')
+
+    def archivo(self, texto):
+        with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8') as f:
+            f.write(texto)
+        self.addCleanup(os.remove, f.name)
+        return f.name
+
+    def test_sin_si_no_carga_nada(self):
+        texto = correr('cargar_ninos', self.archivo(self.TXT))
+        self.assertIn('se agrega Grupo Uno: Juan Pablo | Rojas Flores', texto)
+        self.assertIn('Grupo Uno: 2, Grupo Dos: 2 · 4 por agregar', texto)
+        self.assertEqual(self.couch.todos('residente'), [])
+
+    def test_carga_y_no_repite(self):
+        self.couch.poner('residente', {'_id': 'residente:grupo-uno:mateo-quispe-mamani', 'nombre': 'Mateo',
+                                       'apellidos': 'Quispe Mamani', 'casa': 'Grupo Uno', 'polo': 'S'})
+        correr('cargar_ninos', self.archivo(self.TXT), '--si')
+        docs = {d['_id']: d for d in self.couch.todos('residente')}
+        self.assertEqual(len(docs), 4)
+        self.assertEqual(docs['residente:grupo-uno:mateo-quispe-mamani']['polo'], 'S')
+        ana = docs['residente:grupo-dos:ana-de-la-cruz-rojas']
+        self.assertEqual((ana['nombre'], ana['apellidos'], ana['casa'], ana['tipo']), ('Ana', 'de la Cruz Rojas', 'Grupo Dos', 'residente'))
+        self.assertIn('0 por agregar', correr('cargar_ninos', self.archivo(self.TXT), '--si'))
+
+    def test_errores_del_archivo(self):
+        for texto in ('Mateo Quispe Mamani\n', 'A:\nMateo Quispe\n', 'A:\nMateo Quispe Mamani\nMateo Quispe Mamani\n', ''):
+            with self.subTest(texto), self.assertRaises(CommandError):
+                correr('cargar_ninos', self.archivo(texto))
